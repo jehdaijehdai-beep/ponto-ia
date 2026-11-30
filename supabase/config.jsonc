@@ -491,5 +491,21 @@
       // and column/key alignment. Set to "null" to emit raw, unformatted SQL.
       // "format_options": "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":180,\"commaStyle\":\"trailing\"}",
     }
+  },
+
+  // Ajustes que valem SOMENTE para o projeto da nuvem (produção).
+  "remotes": {
+    "producao": {
+      "project_id": "zmylsolomgrthwdcnhpl",
+      "auth": {
+        "site_url": "https://ponto-ia-eight.vercel.app",
+        "additional_redirect_urls": ["https://ponto-ia-eight.vercel.app/**"],
+        // Em produção: confirmação de e-mail ligada e intervalo maior entre e-mails.
+        "email": { "enable_confirmations": true, "max_frequency": "1m0s", "otp_length": 8 },
+        "sms": { "enable_confirmations": true }
+      },
+      // Mantém o armazenamento como está na nuvem.
+      "storage": { "analytics": { "enabled": true, "max_namespaces": 10 }, "vector": { "enabled": false } }
+    }
   }
 }
