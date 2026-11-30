@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+/*
+ * Ponto.IA — tokens do design system (design-system/ponto-ia/MASTER.md).
+ * --marca / --marca-texto podem ser sobrescritos por empresa (login white-label).
+ */
+:root {
+  --marca: #2563eb;
+  --marca-texto: #ffffff;
+}
+
+@theme inline {
+  --color-primary: var(--marca);
+  --color-on-primary: var(--marca-texto);
+  --color-secondary: #3b82f6;
+  --color-accent: #ea580c;
+  --color-on-accent: #000000;
+  --color-background: #f8fafc;
+  --color-foreground: #1e293b;
+  --color-card: #ffffff;
+  --color-muted: #e9eff8;
+  --color-muted-foreground: #475569;
+  --color-border: #e2e8f0;
+  --color-destructive: #dc2626;
+  --color-success: #15803d;
+  --color-warning: #c2410c;
+  --color-ring: var(--marca);
+
+  /* Cores semânticas do ponto (sempre com ícone + texto) */
+  --color-ponto-entrada: #15803d;
+  --color-ponto-saida-almoco: #c2410c;
+  --color-ponto-volta-almoco: #1d4ed8;
+  --color-ponto-saida: #b91c1c;
+
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 1;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,34 @@
+import type { Metadata, Viewport } from "next";
+import { Plus_Jakarta_Sans } from "next/font/google";
+import { connection } from "next/server";
+import "./globals.css";
+
+// next/font baixa a fonte no build e serve do próprio domínio (CSP font-src 'self').
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-jakarta",
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  title: { default: "Ponto.IA", template: "%s · Ponto.IA" },
+  description: "Ponto eletrônico inteligente (REP-P) para empresas.",
+  robots: { index: false, follow: false },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#2563EB",
+};
+
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  // CSP com nonce por requisição exige renderização dinâmica em todas as páginas.
+  await connection();
+  return (
+    <html lang="pt-BR" className={jakarta.variable}>
+      <body className="min-h-dvh antialiased">{children}</body>
+    </html>
+  );
+}
