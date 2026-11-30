@@ -14,3 +14,6 @@ supabase/.temp
 .vercel
 *.tsbuildinfo
 next-env.d.ts
+
+.vercel
+.env*

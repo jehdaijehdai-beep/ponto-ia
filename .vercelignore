@@ -1,0 +1,15 @@
+# Nunca enviar segredos locais nem artefatos de desenvolvimento para a Vercel.
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+.vercel
+**/.next
+**/node_modules
+supabase/.temp
+supabase/.branches
+design-system
+docs
+*.md
+!apps/web/README.md
