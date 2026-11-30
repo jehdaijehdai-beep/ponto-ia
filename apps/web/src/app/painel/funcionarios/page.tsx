@@ -1,0 +1,92 @@
+import { Pencil, UserX } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { FormCadastroFuncionario } from "@/components/funcionarios/forms";
+import { exigirPainel } from "@/lib/auth/dal";
+
+export const metadata: Metadata = { title: "Funcionários" };
+
+export default async function PaginaFuncionarios() {
+  const { supabase, empresa } = await exigirPainel();
+  const podeCadastrar = ["dono", "admin", "rh"].includes(empresa.perfil);
+
+  const [{ data: funcionarios }, { data: filiais }] = await Promise.all([
+    supabase
+      .from("funcionarios")
+      .select("id, nome, cpf_mascarado, cargo, departamento, filial_id, ativo, pin_definido_em")
+      .eq("empresa_id", empresa.empresa_id)
+      .order("ativo", { ascending: false })
+      .order("nome"),
+    supabase.from("filiais").select("id, nome").eq("empresa_id", empresa.empresa_id).eq("ativo", true).order("nome"),
+  ]);
+  const nomeFilial = new Map((filiais ?? []).map((f) => [f.id, f.nome]));
+
+  return (
+    <div className={`grid gap-8 ${podeCadastrar ? "lg:grid-cols-[minmax(0,1fr)_400px]" : ""}`}>
+      <section aria-labelledby="titulo-func" className="flex flex-col gap-4">
+        <div>
+          <h1 id="titulo-func" className="text-2xl font-bold tracking-tight">
+            Funcionários
+          </h1>
+          <p className="mt-1 text-muted-foreground">{funcionarios?.length ?? 0} cadastrado(s) nas filiais que você acompanha.</p>
+        </div>
+        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-border bg-muted/50 text-muted-foreground">
+              <tr>
+                <th scope="col" className="px-4 py-3 font-medium">Nome</th>
+                <th scope="col" className="px-4 py-3 font-medium">CPF</th>
+                <th scope="col" className="px-4 py-3 font-medium">Cargo</th>
+                <th scope="col" className="px-4 py-3 font-medium">Filial</th>
+                {podeCadastrar && <th scope="col" className="px-4 py-3"><span className="sr-only">Ações</span></th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {(funcionarios ?? []).map((f) => (
+                <tr key={f.id} className={f.ativo ? "" : "opacity-60"}>
+                  <td className="px-4 py-3 font-semibold">
+                    {f.nome}
+                    {!f.ativo && (
+                      <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-semibold">
+                        <UserX className="size-3" aria-hidden="true" /> Desligado
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs">{f.cpf_mascarado}</td>
+                  <td className="px-4 py-3">{f.cargo ?? "—"}</td>
+                  <td className="px-4 py-3">{nomeFilial.get(f.filial_id) ?? "—"}</td>
+                  {podeCadastrar && (
+                    <td className="px-4 py-3 text-right">
+                      <Link
+                        href={`/painel/funcionarios/${f.id}`}
+                        className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 font-medium hover:bg-muted"
+                      >
+                        <Pencil className="size-4" aria-hidden="true" /> Editar
+                      </Link>
+                    </td>
+                  )}
+                </tr>
+              ))}
+              {(funcionarios ?? []).length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-4 py-10 text-center text-muted-foreground">
+                    Nenhum funcionário cadastrado ainda.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {podeCadastrar && (
+        <aside aria-labelledby="titulo-novo" className="h-fit rounded-xl border border-border bg-card p-5">
+          <h2 id="titulo-novo" className="mb-4 text-lg font-semibold">
+            Novo funcionário
+          </h2>
+          <FormCadastroFuncionario filiais={filiais ?? []} />
+        </aside>
+      )}
+    </div>
+  );
+}

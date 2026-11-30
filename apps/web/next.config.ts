@@ -26,7 +26,14 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Câmera liberada SOMENTE na tela do quiosque (selfie de evidência).
+      {
+        source: "/quiosque",
+        headers: [{ key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()" }],
+      },
+    ];
   },
 };
 

@@ -65,6 +65,9 @@ export default async function LayoutPainel({ children }: { children: React.React
         <NavPainel
           itens={[
             { href: "/painel", rotulo: "Visão geral", icone: "visao" },
+            { href: "/painel/batidas", rotulo: "Batidas", icone: "batidas" },
+            { href: "/painel/funcionarios", rotulo: "Funcionários", icone: "funcionarios" },
+            { href: "/painel/tablets", rotulo: "Tablets", icone: "tablets" },
             ...(PODE_GERENCIAR.includes(empresa.perfil)
               ? ([
                   { href: "/painel/equipe", rotulo: "Equipe", icone: "equipe" },

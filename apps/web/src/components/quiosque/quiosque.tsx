@@ -1,0 +1,668 @@
+"use client";
+
+import { AlertTriangle, CheckCircle2, Clock3, Hash, KeyRound, List, Loader2, UserRound, WifiOff, X } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CameraSelfie } from "./camera";
+import { TecladoNumerico } from "./teclado";
+import {
+  ORDEM_TIPOS,
+  saudacao,
+  TIPOS,
+  type Comprovante,
+  type Contexto,
+  type Funcionario,
+  type TipoMarcacao,
+} from "./tipos";
+
+type Metodo = "pin" | "nome_foto";
+type Envio = { func: Funcionario; metodo: Metodo; tipo: TipoMarcacao; pin?: string; foto: Blob | null };
+
+type Tela =
+  | { t: "carregando" }
+  | { t: "parear" }
+  | { t: "descanso" }
+  | { t: "escolher" }
+  | { t: "pin" }
+  | { t: "lista" }
+  | { t: "pinNome"; func: Funcionario }
+  | { t: "confirmar"; func: Funcionario; metodo: Metodo; pin?: string }
+  | { t: "tipo"; func: Funcionario; metodo: Metodo; proxima: TipoMarcacao; pin?: string }
+  | { t: "foto"; func: Funcionario; metodo: Metodo; tipo: TipoMarcacao; pin?: string }
+  | { t: "enviando" }
+  | { t: "recente"; segundos: number; envio: Envio }
+  | { t: "sucesso"; comp: Comprovante; semFoto: boolean }
+  | { t: "erro"; mensagem: string };
+
+const INATIVIDADE_MS = 30_000;
+const SUCESSO_MS = 8_000;
+
+async function api<T>(caminho: string, init?: RequestInit): Promise<{ ok: boolean; status: number; dados: T & { erro?: string; codigo?: string } }> {
+  try {
+    const res = await fetch(`/api/quiosque/${caminho}`, { cache: "no-store", ...init });
+    const dados = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, dados };
+  } catch {
+    return { ok: false, status: 0, dados: { erro: "Sem conexão com a internet." } as T & { erro: string } };
+  }
+}
+
+function postJson(caminho: string, corpo: unknown) {
+  return api<Record<string, unknown>>(caminho, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(corpo),
+  });
+}
+
+function bip(sucesso = true) {
+  try {
+    const ctx = new AudioContext();
+    const osc = ctx.createOscillator();
+    const ganho = ctx.createGain();
+    osc.frequency.value = sucesso ? 880 : 220;
+    ganho.gain.value = 0.15;
+    osc.connect(ganho).connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + (sucesso ? 0.15 : 0.35));
+    navigator.vibrate?.(sucesso ? 80 : [60, 60, 60]);
+  } catch {
+    /* sem áudio */
+  }
+}
+
+export function Quiosque() {
+  const [tela, setTela] = useState<Tela>({ t: "carregando" });
+  const [ctx, setCtx] = useState<Contexto | null>(null);
+  const [offline, setOffline] = useState(false);
+  const deslocamento = useRef(0); // relógio do servidor - relógio do tablet
+  const [agora, setAgora] = useState(0); // definido ao receber a hora do servidor
+  const ultimoToque = useRef(0); // momento do último toque (0 = ainda não tocou)
+
+  const carregarContexto = useCallback(async () => {
+    const r = await api<Contexto>("contexto");
+    if (r.status === 401) {
+      setTela({ t: "parear" });
+      return;
+    }
+    if (!r.ok) {
+      setOffline(true);
+      return;
+    }
+    setOffline(false);
+    deslocamento.current = r.dados.agora - Date.now();
+    setAgora(r.dados.agora);
+    setCtx(r.dados);
+    setTela((atual) => (atual.t === "carregando" || atual.t === "parear" ? { t: "descanso" } : atual));
+  }, []);
+
+  // Contexto inicial + heartbeat a cada 5 min
+  useEffect(() => {
+    const inicial = setTimeout(carregarContexto, 0);
+    const id = setInterval(carregarContexto, 5 * 60_000);
+    return () => {
+      clearTimeout(inicial);
+      clearInterval(id);
+    };
+  }, [carregarContexto]);
+
+  // Relógio (hora do servidor)
+  useEffect(() => {
+    const id = setInterval(() => setAgora(Date.now() + deslocamento.current), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  // Tela sempre ligada
+  useEffect(() => {
+    let trava: { release: () => Promise<void> } | null = null;
+    const pedir = async () => {
+      try {
+        trava = (await (navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<typeof trava> } }).wakeLock?.request("screen")) ?? null;
+      } catch {
+        /* não suportado */
+      }
+    };
+    void pedir();
+    const aoVoltar = () => document.visibilityState === "visible" && void pedir();
+    document.addEventListener("visibilitychange", aoVoltar);
+    return () => {
+      document.removeEventListener("visibilitychange", aoVoltar);
+      void trava?.release();
+    };
+  }, []);
+
+  // Volta ao descanso por inatividade
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (["descanso", "parear", "carregando", "enviando", "foto", "sucesso"].includes(tela.t)) return;
+      if (ultimoToque.current && Date.now() - ultimoToque.current > INATIVIDADE_MS) setTela({ t: "descanso" });
+    }, 2000);
+    return () => clearInterval(id);
+  }, [tela.t]);
+
+  useEffect(() => {
+    if (tela.t !== "sucesso") return;
+    const id = setTimeout(() => setTela({ t: "descanso" }), SUCESSO_MS);
+    return () => clearTimeout(id);
+  }, [tela]);
+
+  const tratar401 = (r: { status: number; dados: { codigo?: string } }) => {
+    if (r.status === 401 || r.dados.codigo === "nao_pareado") {
+      setTela({ t: "parear" });
+      return true;
+    }
+    return false;
+  };
+
+  async function enviar(envio: Envio, confirmar = false) {
+    setTela({ t: "enviando" });
+    const form = new FormData();
+    form.set("funcionario", envio.func.id);
+    form.set("tipo", envio.tipo);
+    form.set("metodo", envio.metodo);
+    if (envio.pin) form.set("pin", envio.pin);
+    if (confirmar) form.set("confirmar", "sim");
+    if (envio.foto) form.set("foto", envio.foto, "selfie.jpg");
+
+    const r = await api<{ status?: string; segundos?: number } & Partial<Comprovante>>("registrar", { method: "POST", body: form });
+    if (tratar401(r)) return;
+    if (!r.ok) {
+      bip(false);
+      setTela({ t: "erro", mensagem: r.dados.erro ?? "Não foi possível registrar. Tente novamente." });
+      return;
+    }
+    if (r.dados.status === "recente") {
+      bip(false);
+      setTela({ t: "recente", segundos: r.dados.segundos ?? 0, envio });
+      return;
+    }
+    bip(true);
+    setTela({ t: "sucesso", comp: r.dados as Comprovante, semFoto: !envio.foto });
+  }
+
+  const fuso = ctx?.filial.fuso ?? "America/Sao_Paulo";
+  const hora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: fuso }).format(agora);
+  const data = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric", timeZone: fuso }).format(agora);
+  const estiloMarca = {
+    "--marca": ctx?.marca.cor ?? "#2563EB",
+    "--marca-texto": ctx?.marca.cor_texto ?? "#FFFFFF",
+  } as React.CSSProperties;
+
+  return (
+    <div
+      style={estiloMarca}
+      className="flex min-h-dvh flex-col bg-slate-50 text-slate-900 select-none"
+      onPointerDown={() => (ultimoToque.current = Date.now())}
+    >
+      {/* Barra superior */}
+      {ctx && tela.t !== "parear" && (
+        <header className="flex h-20 items-center gap-4 bg-primary px-6 text-on-primary">
+          {ctx.marca.logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={ctx.marca.logoUrl} alt={ctx.empresa.nome} className="h-12 w-auto max-w-[220px] object-contain" />
+          ) : (
+            <span className="flex items-center gap-3 text-2xl font-bold">
+              <Clock3 className="size-8" aria-hidden="true" /> {ctx.empresa.nome}
+            </span>
+          )}
+          <span className="ml-auto text-xl opacity-90">{ctx.filial.nome}</span>
+          {tela.t !== "descanso" && <span className="text-3xl font-bold tabular-nums">{hora.slice(0, 5)}</span>}
+          {offline && (
+            <span className="flex items-center gap-2 rounded-full bg-black/25 px-3 py-1 text-base" role="status">
+              <WifiOff className="size-5" aria-hidden="true" /> Sem conexão
+            </span>
+          )}
+        </header>
+      )}
+
+      <main className="flex flex-1 flex-col items-center justify-center p-6 sm:p-10">
+        {tela.t === "carregando" && <Loader2 className="size-16 animate-spin text-slate-400" aria-label="Carregando" />}
+
+        {tela.t === "parear" && <TelaParear onPareado={carregarContexto} />}
+
+        {tela.t === "descanso" && ctx && (
+          <button
+            type="button"
+            onClick={() => setTela(ctx.config.permitir_registro_por_nome ? { t: "escolher" } : { t: "pin" })}
+            className="flex size-full flex-1 cursor-pointer flex-col items-center justify-center gap-6 text-center"
+          >
+            <span className="text-[clamp(5rem,14vw,11rem)] leading-none font-bold tracking-tight tabular-nums">{hora}</span>
+            <span className="text-3xl text-slate-600 first-letter:uppercase">{data}</span>
+            <span className="mt-10 flex items-center gap-4 rounded-full bg-primary px-12 py-6 text-3xl font-bold text-on-primary shadow-lg">
+              Toque para registrar o ponto
+            </span>
+          </button>
+        )}
+
+        {tela.t === "escolher" && (
+          <Etapa titulo="Como você quer se identificar?" onVoltar={() => setTela({ t: "descanso" })}>
+            <div className="grid w-full max-w-3xl gap-6 sm:grid-cols-2">
+              <BotaoGrande icone={KeyRound} rotulo="Digitar meu PIN" onClick={() => setTela({ t: "pin" })} />
+              <BotaoGrande icone={List} rotulo="Tocar no meu nome" onClick={() => setTela({ t: "lista" })} />
+            </div>
+          </Etapa>
+        )}
+
+        {tela.t === "pin" && (
+          <TelaPin
+            onVoltar={() => setTela({ t: "descanso" })}
+            onIdentificado={(func) => setTela({ t: "confirmar", func, metodo: "pin" })}
+            on401={() => setTela({ t: "parear" })}
+          />
+        )}
+
+        {tela.t === "lista" && (
+          <TelaLista
+            onVoltar={() => setTela({ t: "descanso" })}
+            on401={() => setTela({ t: "parear" })}
+            onEscolher={(func) =>
+              setTela(ctx?.config.exigir_pin_apos_nome ? { t: "pinNome", func } : { t: "confirmar", func, metodo: "nome_foto" })
+            }
+          />
+        )}
+
+        {tela.t === "pinNome" && (
+          <Etapa titulo={`${tela.func.nome}, digite seu PIN`} onVoltar={() => setTela({ t: "descanso" })}>
+            <PinSimples onCompleto={(pin) => setTela({ t: "confirmar", func: tela.func, metodo: "nome_foto", pin })} />
+          </Etapa>
+        )}
+
+        {tela.t === "confirmar" && (
+          <Etapa titulo="Confirme sua identidade" onVoltar={() => setTela({ t: "descanso" })}>
+            <div className="flex flex-col items-center gap-8">
+              <span className="flex size-40 items-center justify-center rounded-full bg-primary text-6xl font-bold text-on-primary">
+                {tela.func.nome.charAt(0)}
+              </span>
+              <p className="text-5xl font-bold">{tela.func.nome}</p>
+              <div className="flex flex-wrap justify-center gap-6">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const r = await postJson("proxima", { funcionario: tela.func.id });
+                    if (tratar401(r)) return;
+                    setTela({
+                      t: "tipo",
+                      func: tela.func,
+                      metodo: tela.metodo,
+                      pin: tela.pin,
+                      proxima: ((r.dados.proxima as TipoMarcacao) ?? "entrada"),
+                    });
+                  }}
+                  className="flex min-h-24 min-w-72 cursor-pointer items-center justify-center gap-3 rounded-2xl bg-[#15803D] px-10 text-3xl font-bold text-white active:scale-95"
+                >
+                  <CheckCircle2 className="size-9" aria-hidden="true" /> Sou eu
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTela({ t: "descanso" })}
+                  className="flex min-h-24 min-w-72 cursor-pointer items-center justify-center gap-3 rounded-2xl bg-white px-10 text-3xl font-bold ring-2 ring-slate-300 active:scale-95"
+                >
+                  <X className="size-9" aria-hidden="true" /> Não sou eu
+                </button>
+              </div>
+            </div>
+          </Etapa>
+        )}
+
+        {tela.t === "tipo" && (
+          <Etapa titulo={`${tela.func.nome}, o que você vai registrar?`} onVoltar={() => setTela({ t: "descanso" })}>
+            <div className="grid w-full max-w-5xl grid-cols-2 gap-6">
+              {ORDEM_TIPOS.map((tipo) => {
+                const { rotulo, cor, icone: Icone } = TIPOS[tipo];
+                const sugerido = tipo === tela.proxima;
+                return (
+                  <button
+                    key={tipo}
+                    type="button"
+                    onClick={() => setTela({ t: "foto", func: tela.func, metodo: tela.metodo, pin: tela.pin, tipo })}
+                    style={{ backgroundColor: cor }}
+                    className={`relative flex min-h-40 cursor-pointer flex-col items-center justify-center gap-3 rounded-3xl text-4xl font-bold text-white uppercase shadow-md transition active:scale-95 ${
+                      sugerido ? "ring-8 ring-amber-300 ring-offset-4" : "opacity-90"
+                    }`}
+                  >
+                    <Icone className="size-14" aria-hidden="true" />
+                    {rotulo}
+                    {sugerido && (
+                      <span className="absolute top-3 right-4 rounded-full bg-white px-3 py-1 text-base font-bold text-slate-900 normal-case">
+                        Sugerido
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </Etapa>
+        )}
+
+        {tela.t === "foto" && (
+          <Etapa titulo="Olhe para a câmera" onVoltar={() => setTela({ t: "descanso" })}>
+            <CameraSelfie
+              onFoto={(foto) => void enviar({ func: tela.func, metodo: tela.metodo, tipo: tela.tipo, pin: tela.pin, foto })}
+              onFalha={(motivo) =>
+                tela.metodo === "pin"
+                  ? void enviar({ func: tela.func, metodo: tela.metodo, tipo: tela.tipo, pin: tela.pin, foto: null })
+                  : setTela({ t: "erro", mensagem: `${motivo} Para registrar pelo nome a foto é obrigatória: use seu PIN.` })
+              }
+            />
+          </Etapa>
+        )}
+
+        {tela.t === "enviando" && (
+          <div className="flex flex-col items-center gap-6 text-3xl text-slate-600" role="status">
+            <Loader2 className="size-20 animate-spin" aria-hidden="true" /> Registrando…
+          </div>
+        )}
+
+        {tela.t === "recente" && (
+          <Etapa titulo="Você acabou de registrar" onVoltar={() => setTela({ t: "descanso" })}>
+            <div className="flex max-w-2xl flex-col items-center gap-8 text-center">
+              <AlertTriangle className="size-20 text-[#C2410C]" aria-hidden="true" />
+              <p className="text-3xl">
+                Você registrou o ponto há <strong>{tela.segundos} segundos</strong>. Deseja registrar novamente?
+              </p>
+              <div className="flex flex-wrap justify-center gap-6">
+                <button
+                  type="button"
+                  onClick={() => void enviar(tela.envio, true)}
+                  className="min-h-24 min-w-72 cursor-pointer rounded-2xl bg-primary px-10 text-3xl font-bold text-on-primary active:scale-95"
+                >
+                  Registrar mesmo assim
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTela({ t: "descanso" })}
+                  className="min-h-24 min-w-72 cursor-pointer rounded-2xl bg-white px-10 text-3xl font-bold ring-2 ring-slate-300 active:scale-95"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          </Etapa>
+        )}
+
+        {tela.t === "sucesso" && <TelaSucesso comp={tela.comp} semFoto={tela.semFoto} onFechar={() => setTela({ t: "descanso" })} />}
+
+        {tela.t === "erro" && (
+          <div className="flex max-w-2xl flex-col items-center gap-8 text-center" role="alert">
+            <AlertTriangle className="size-24 text-[#B91C1C]" aria-hidden="true" />
+            <p className="text-3xl font-semibold">{tela.mensagem}</p>
+            <button
+              type="button"
+              onClick={() => setTela({ t: "descanso" })}
+              className="min-h-24 min-w-80 cursor-pointer rounded-2xl bg-primary px-10 text-3xl font-bold text-on-primary active:scale-95"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        )}
+      </main>
+
+      {ctx && tela.t === "descanso" && (
+        <footer className="pb-4 text-center text-base text-slate-500">
+          {ctx.dispositivo.nome} · Ponto eletrônico Ponto.IA (REP-P)
+        </footer>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function Etapa({ titulo, onVoltar, children }: { titulo: string; onVoltar: () => void; children: React.ReactNode }) {
+  return (
+    <div className="flex w-full flex-1 flex-col items-center gap-10">
+      <div className="flex w-full max-w-5xl items-center gap-4">
+        <button
+          type="button"
+          onClick={onVoltar}
+          className="flex min-h-20 cursor-pointer items-center gap-2 rounded-2xl bg-white px-6 text-2xl font-semibold ring-1 ring-slate-300 active:scale-95"
+        >
+          <X className="size-7" aria-hidden="true" /> Cancelar
+        </button>
+        <h1 className="flex-1 text-center text-4xl font-bold">{titulo}</h1>
+        <span className="min-w-40" aria-hidden="true" />
+      </div>
+      <div className="flex w-full flex-1 flex-col items-center justify-center">{children}</div>
+    </div>
+  );
+}
+
+function BotaoGrande({ icone: Icone, rotulo, onClick }: { icone: typeof KeyRound; rotulo: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-h-56 cursor-pointer flex-col items-center justify-center gap-5 rounded-3xl bg-white text-4xl font-bold shadow-md ring-2 ring-slate-200 transition active:scale-95 active:bg-slate-100"
+    >
+      <Icone className="size-20 text-primary" aria-hidden="true" />
+      {rotulo}
+    </button>
+  );
+}
+
+function PinSimples({ onCompleto, desabilitado }: { onCompleto: (pin: string) => void; desabilitado?: boolean }) {
+  const [pin, setPin] = useState("");
+  return (
+    <TecladoNumerico
+      valor={pin}
+      desabilitado={desabilitado}
+      onChange={(v) => {
+        setPin(v);
+        if (v.length === 6) {
+          onCompleto(v);
+          setTimeout(() => setPin(""), 300);
+        }
+      }}
+    />
+  );
+}
+
+function TelaPin({
+  onVoltar,
+  onIdentificado,
+  on401,
+}: {
+  onVoltar: () => void;
+  onIdentificado: (f: Funcionario) => void;
+  on401: () => void;
+}) {
+  const [erro, setErro] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  return (
+    <Etapa titulo="Digite seu PIN" onVoltar={onVoltar}>
+      <div className="flex flex-col items-center gap-6">
+        <PinSimples
+          desabilitado={enviando}
+          onCompleto={async (pin) => {
+            setEnviando(true);
+            setErro(null);
+            const r = await postJson("pin", { pin });
+            setEnviando(false);
+            if (r.status === 401) return on401();
+            if (!r.ok) {
+              bip(false);
+              setErro(r.dados.erro ?? "PIN não encontrado.");
+              return;
+            }
+            onIdentificado(r.dados.funcionario as Funcionario);
+          }}
+        />
+        <p className="min-h-10 text-2xl font-semibold text-[#B91C1C]" role="alert">
+          {erro}
+        </p>
+      </div>
+    </Etapa>
+  );
+}
+
+function TelaLista({
+  onVoltar,
+  onEscolher,
+  on401,
+}: {
+  onVoltar: () => void;
+  onEscolher: (f: Funcionario) => void;
+  on401: () => void;
+}) {
+  const [lista, setLista] = useState<{ id: string; nome_exibicao: string }[] | null>(null);
+  const [letra, setLetra] = useState<string | null>(null);
+  const cb401 = useRef(on401);
+  useEffect(() => {
+    cb401.current = on401;
+  });
+
+  useEffect(() => {
+    void (async () => {
+      const r = await api<{ funcionarios: { id: string; nome_exibicao: string }[] }>("funcionarios");
+      if (r.status === 401) return cb401.current();
+      setLista(r.dados.funcionarios ?? []);
+    })();
+  }, []);
+
+  const letras = [...new Set((lista ?? []).map((f) => f.nome_exibicao.charAt(0).toUpperCase()))].sort();
+  const filtrada = (lista ?? []).filter((f) => !letra || f.nome_exibicao.toUpperCase().startsWith(letra));
+
+  return (
+    <Etapa titulo="Toque no seu nome" onVoltar={onVoltar}>
+      {!lista ? (
+        <Loader2 className="size-16 animate-spin text-slate-400" aria-label="Carregando" />
+      ) : lista.length === 0 ? (
+        <p className="text-3xl text-slate-600">Nenhum funcionário cadastrado nesta filial.</p>
+      ) : (
+        <div className="flex w-full max-w-6xl flex-col gap-6">
+          {letras.length > 1 && (
+            <div className="flex flex-wrap justify-center gap-3" role="group" aria-label="Filtrar pela primeira letra">
+              <button
+                type="button"
+                onClick={() => setLetra(null)}
+                aria-pressed={letra === null}
+                className={`min-h-20 min-w-24 cursor-pointer rounded-2xl px-5 text-2xl font-bold ring-1 ring-slate-300 ${letra === null ? "bg-primary text-on-primary" : "bg-white"}`}
+              >
+                Todos
+              </button>
+              {letras.map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  onClick={() => setLetra(l)}
+                  aria-pressed={letra === l}
+                  className={`size-20 cursor-pointer rounded-2xl text-3xl font-bold ring-1 ring-slate-300 ${letra === l ? "bg-primary text-on-primary" : "bg-white"}`}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-5 md:grid-cols-3">
+            {filtrada.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => onEscolher({ id: f.id, nome: f.nome_exibicao })}
+                className="flex min-h-28 cursor-pointer items-center gap-4 rounded-2xl bg-white px-5 text-left text-3xl font-bold shadow-sm ring-1 ring-slate-200 active:scale-95 active:bg-slate-100"
+              >
+                <span className="flex size-16 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+                  <UserRound className="size-9" aria-hidden="true" />
+                </span>
+                {f.nome_exibicao}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </Etapa>
+  );
+}
+
+function TelaSucesso({ comp, semFoto, onFechar }: { comp: Comprovante; semFoto: boolean; onFechar: () => void }) {
+  const { marcacao } = comp;
+  const data = new Date(marcacao.data_hora);
+  const hora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: marcacao.fuso }).format(data);
+  const dia = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: marcacao.fuso }).format(data);
+  const horaNum = Number(new Intl.DateTimeFormat("pt-BR", { hour: "numeric", hourCycle: "h23", timeZone: marcacao.fuso }).format(data));
+  const { rotulo, cor, icone: Icone } = TIPOS[marcacao.tipo];
+  const url = typeof window !== "undefined" ? `${window.location.origin}/comprovante/${marcacao.hash}` : "";
+
+  return (
+    <button type="button" onClick={onFechar} className="flex w-full max-w-5xl cursor-pointer flex-col items-center gap-8" role="status" aria-live="polite">
+      <div className="flex items-center gap-4 text-5xl font-bold text-[#15803D]">
+        <CheckCircle2 className="size-16" aria-hidden="true" /> Ponto registrado
+      </div>
+      <p className="text-4xl">
+        {saudacao(horaNum)}, <strong>{comp.funcionario.nome.split(" ")[0]}</strong>!
+      </p>
+      <div className="flex w-full flex-wrap items-center justify-center gap-10 rounded-3xl bg-white p-8 shadow-md ring-1 ring-slate-200">
+        <div className="flex flex-col items-center gap-4">
+          <span style={{ backgroundColor: cor }} className="flex items-center gap-3 rounded-2xl px-8 py-4 text-4xl font-bold text-white uppercase">
+            <Icone className="size-12" aria-hidden="true" /> {rotulo}
+          </span>
+          <span className="text-[6rem] leading-none font-bold tabular-nums">{hora}</span>
+          <span className="text-2xl text-slate-600">{dia}</span>
+          <span className="flex items-center gap-2 text-2xl text-slate-600">
+            <Hash className="size-6" aria-hidden="true" /> NSR {marcacao.nsr}
+          </span>
+        </div>
+        <div className="flex flex-col items-center gap-3">
+          <div className="rounded-2xl bg-white p-3 ring-1 ring-slate-200">
+            <QRCodeSVG value={url} size={200} level="M" />
+          </div>
+          <span className="max-w-60 text-center text-lg text-slate-600">Leia o QR Code para ver seu comprovante</span>
+        </div>
+      </div>
+      {semFoto && <p className="text-xl text-[#C2410C]">Registrado sem foto (câmera indisponível).</p>}
+      <span className="text-xl text-slate-500">Toque na tela para voltar</span>
+    </button>
+  );
+}
+
+function TelaParear({ onPareado }: { onPareado: () => void }) {
+  const [codigo, setCodigo] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+
+  return (
+    <form
+      className="flex w-full max-w-xl flex-col items-center gap-8 text-center"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setEnviando(true);
+        setErro(null);
+        const r = await postJson("parear", { codigo });
+        setEnviando(false);
+        if (!r.ok) return setErro(r.dados.erro ?? "Não foi possível conectar.");
+        onPareado();
+      }}
+    >
+      <Clock3 className="size-20 text-slate-400" aria-hidden="true" />
+      <h1 className="text-4xl font-bold">Conectar este tablet</h1>
+      <p className="text-2xl text-slate-600">
+        No painel do Ponto.IA, abra <strong>Tablets → Conectar tablet</strong> e digite aqui o código de 8 caracteres.
+      </p>
+      <label htmlFor="codigo" className="sr-only">
+        Código de conexão
+      </label>
+      <input
+        id="codigo"
+        value={codigo}
+        onChange={(e) => setCodigo(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8))}
+        autoComplete="off"
+        autoCapitalize="characters"
+        spellCheck={false}
+        className="h-24 w-full rounded-2xl border-2 border-slate-300 bg-white text-center font-mono text-5xl tracking-[0.3em] uppercase focus:border-slate-900 focus:outline-none"
+        placeholder="ABCD2345"
+      />
+      {erro && (
+        <p className="text-2xl font-semibold text-[#B91C1C]" role="alert">
+          {erro}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={codigo.length !== 8 || enviando}
+        className="min-h-24 w-full cursor-pointer rounded-2xl bg-slate-900 text-3xl font-bold text-white disabled:opacity-40"
+      >
+        {enviando ? "Conectando…" : "Conectar"}
+      </button>
+    </form>
+  );
+}

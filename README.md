@@ -58,6 +58,21 @@ Logins com a marca da empresa:
 - http://clinica-vida.localhost:3000/login (subdomínio)
 - http://localhost:3000/login (login neutro Ponto.IA)
 
+### Testar o ponto (quiosque)
+
+1. Entre como `dono@aurora.demo` e abra **Tablets → Conectar tablet** (filial Matriz Centro).
+2. Em outra aba (ou no tablet, na mesma rede), abra http://localhost:3000/quiosque e digite o código.
+3. Toque na tela e use um PIN de teste ou toque no nome:
+
+| Funcionário (demo) | PIN | Filial |
+|---|---|---|
+| João Pereira da Silva | 246810 | Matriz Centro |
+| Maria Aparecida Souza | 135790 | Matriz Centro |
+| Carlos Eduardo Lima | 802461 | Matriz Centro |
+| Fernanda Oliveira Costa | 975310 | Loja Bairro Novo |
+
+4. Veja as batidas com foto em **Painel → Batidas**.
+
 Os e-mails locais (link de redefinição de senha) chegam no Mailpit: http://127.0.0.1:54324
 
 ## Segurança — o que já está ativo

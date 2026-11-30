@@ -435,15 +435,19 @@ Além das tabelas da seção 7 do prompt:
 - [ ] Documentos: modelo de ameaças, RIPD inicial, rascunho do DPA.
 - **Pronto quando:** dois clientes de teste não conseguem ver dados um do outro (teste automatizado ✅), e todo admin entra com 2FA (✅).
 
-### Etapa 1 — MVP (5–6 semanas)
-- [ ] Cadastro de filiais, funcionários (CPF/PIS criptografados), escalas simples.
-- [ ] Tabela `marcacoes` imutável + NSR + hash encadeado + triggers + testes.
-- [ ] Edge Functions: `parear-dispositivo`, `registrar-marcacao`, `heartbeat`.
+### Etapa 1 — MVP (5–6 semanas) ⭐ em andamento
+> Progresso em 30/11/2026: **ponto do funcionário funcionando de ponta a ponta** no quiosque web (91 testes de banco + teste no navegador com câmera).
+
+- [x] Cadastro de funcionários (CPF/PIS criptografados com chave no Vault, CPF mascarado no painel, PIN de 6 dígitos gerado pelo sistema). *Falta: cadastro de filiais pelo painel, escalas.*
+- [x] Tabela `marcacoes` imutável + NSR sequencial por empresa + hash encadeado + verificação da cadeia + testes (inclusive detecção de adulteração forçada).
+- [x] API do quiosque (pareamento, contexto/heartbeat, PIN, lista, registro) — feita como rotas do servidor Next.js chamando funções do banco; o app Flutter usará a mesma API.
 - [ ] App quiosque Flutter: pareamento, descanso, PIN no teclado na tela, **registro pelo nome com câmera automática (5A.3)**, 4 marcações, selfie, sucesso com QR do comprovante, modo quiosque.
+- [x] **Quiosque web** (abre no navegador do tablet): pareamento por código, descanso com hora do servidor, PIN no teclado da tela, registro pelo nome com câmera automática, 4 marcações com sugestão, selfie com contagem, confirmação de batida repetida, comprovante com QR Code.
 - [ ] Checagem de requisitos do aparelho no pareamento + homologação dos 2–3 primeiros modelos (5B.3).
-- [ ] Comprovante PDF + e-mail (Resend).
+- [x] Comprovante digital pelo QR Code (empresa, CNPJ, local, nome, CPF mascarado, data, hora, NSR, hash). *Falta: PDF e envio por e-mail.*
 - [ ] App empregador: login, tela "Agora" (Realtime), push FCM **a cada batida com nome, dia, data, horário e filial (5A.4)**, atraso.
-- [ ] Painel: dashboard, lista "Agora", dispositivos, espelho simples, **tela "Conferência de fotos" (5A.3)**.
+- [x] Painel: telas Funcionários, Tablets (conectar/revogar/online) e Batidas (foto por link assinado, dia, horário, NSR, método; acesso às fotos registrado para a LGPD).
+- [ ] Painel: lista "Agora", espelho simples, marcar foto como conferida/suspeita (5A.3).
 - **Pronto quando:** marcação do toque à confirmação em < 5 s; push em < 10 s; nenhuma marcação pode ser alterada nem pelo `service_role` sem disparar erro.
 
 ### Etapa 2 — Motor de cálculo e espelho (5–6 semanas)

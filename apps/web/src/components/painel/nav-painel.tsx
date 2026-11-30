@@ -1,10 +1,17 @@
 "use client";
 
-import { LayoutDashboard, Palette, Users } from "lucide-react";
+import { Clock, IdCard, LayoutDashboard, Palette, Tablet, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const ICONES = { visao: LayoutDashboard, equipe: Users, aparencia: Palette } as const;
+const ICONES = {
+  visao: LayoutDashboard,
+  batidas: Clock,
+  funcionarios: IdCard,
+  tablets: Tablet,
+  equipe: Users,
+  aparencia: Palette,
+} as const;
 
 type Item = { href: string; rotulo: string; icone: keyof typeof ICONES };
 

@@ -57,3 +57,18 @@ insert into public.usuarios_empresas (usuario_id, empresa_id, perfil, filiais_pe
   ('d1000000-0000-4000-8000-000000000003', 'd0000000-0000-4000-8000-000000000002', 'dono',   null),
   ('d1000000-0000-4000-8000-000000000004', 'd0000000-0000-4000-8000-000000000001', 'rh',     null),
   ('d1000000-0000-4000-8000-000000000004', 'd0000000-0000-4000-8000-000000000002', 'rh',     null);
+
+-- Funcionários demo (Padaria Aurora). PINs fixos SOMENTE para teste local.
+insert into public.funcionarios (empresa_id, filial_id, nome, cpf_cifrado, cpf_hash, cpf_mascarado, cargo, departamento, data_admissao, pin_hmac, pin_definido_em)
+select 'd0000000-0000-4000-8000-000000000001', f.id, v.nome,
+       private.cifrar(v.cpf), private.hmac(v.cpf),
+       '***.' || substr(v.cpf, 4, 3) || '.' || substr(v.cpf, 7, 3) || '-**',
+       v.cargo, v.depto, v.admissao::date,
+       private.hmac('d0000000-0000-4000-8000-000000000001:' || v.pin), now()
+  from (values
+    ('João Pereira da Silva',  '52998224725', 'Padeiro',       'Produção',   '2025-03-10', '246810', 'Matriz Centro'),
+    ('Maria Aparecida Souza',  '11144477735', 'Atendente',     'Vendas',     '2024-08-01', '135790', 'Matriz Centro'),
+    ('Carlos Eduardo Lima',    '15350946056', 'Confeiteiro',   'Produção',   '2023-11-20', '802461', 'Matriz Centro'),
+    ('Fernanda Oliveira Costa','74682489070', 'Caixa',         'Vendas',     '2026-02-02', '975310', 'Loja Bairro Novo')
+  ) as v(nome, cpf, cargo, depto, admissao, pin, filial)
+  join public.filiais f on f.nome = v.filial and f.empresa_id = 'd0000000-0000-4000-8000-000000000001';
