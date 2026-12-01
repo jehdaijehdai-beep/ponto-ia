@@ -1,0 +1,147 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import { salvarJornada, type EstadoJornada } from "@/app/painel/jornada/actions";
+import { Aviso } from "@/components/ui/aviso";
+import { Botao } from "@/components/ui/botao";
+import { cargaSemanal, MODELOS, minutosPorDia, NOMES_DIAS, ROTULO_TIPO, type Dias, type TipoJornada } from "@/lib/jornada/jornada";
+import { formatarMinutos, MARCOS } from "@/lib/jornada/regras";
+import { verificarSemana } from "@/lib/jornada/verificador";
+import { ResultadoVerificacaoView } from "./resultado-verificacao";
+
+type Props = {
+  funcionarioId: string;
+  inicial: { tipo: TipoJornada; dias: Dias } | null;
+  regras: { norma_coletiva_8h24: boolean; regime_compensatorio_cct: boolean };
+  hoje: string;
+};
+
+const campo = "min-h-11 w-full rounded-lg border border-border bg-card px-2 text-base tabular-nums";
+
+export function FormJornada({ funcionarioId, inicial, regras, hoje }: Props) {
+  const [tipo, setTipo] = useState<TipoJornada>(inicial?.tipo ?? "5x2");
+  const [dias, setDias] = useState<Dias>(inicial?.dias ?? MODELOS[0].dias);
+  const [vigente, setVigente] = useState(hoje < MARCOS.inicio5x2 ? MARCOS.inicio5x2 : hoje);
+  const [estado, setEstado] = useState<EstadoJornada>({});
+  const [salvando, iniciar] = useTransition();
+
+  const carga = cargaSemanal(dias);
+  // Verificação ao vivo: na data de início escolhida e na regra definitiva de 40h.
+  const verificacoes = useMemo(() => {
+    const opcoes = { minutosPorDia: minutosPorDia(dias), regimeCompensatorioCct: regras.regime_compensatorio_cct, normaColetiva8h24: regras.norma_coletiva_8h24 };
+    const lista = [{ titulo: `A partir de ${vigente.split("-").reverse().join("/")}`, r: verificarSemana({ ...opcoes, data: vigente }) }];
+    if (vigente < MARCOS.inicio40h) lista.push({ titulo: "A partir de 16/12/2027 (40h)", r: verificarSemana({ ...opcoes, data: MARCOS.inicio40h }) });
+    return lista;
+  }, [dias, vigente, regras]);
+
+  const mudarDia = (i: number, campoNome: "entrada" | "saida_intervalo" | "volta_intervalo" | "saida", valor: string) =>
+    setDias((atual) => atual.map((d, k) => (k === i && d ? { ...d, [campoNome]: valor || null } : d)) as Dias);
+  const alternarDia = (i: number, trabalha: boolean) =>
+    setDias((atual) =>
+      atual.map((d, k) => (k === i ? (trabalha ? { entrada: "08:00", saida_intervalo: "12:00", volta_intervalo: "13:00", saida: "17:00" } : null) : d)) as Dias,
+    );
+
+  return (
+    <div className="flex flex-col gap-5">
+      {estado.erro && <Aviso tipo="erro">{estado.erro}</Aviso>}
+      {estado.sucesso && <Aviso tipo="sucesso">{estado.sucesso}</Aviso>}
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-medium">Começar de um modelo</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {MODELOS.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => {
+                setDias(m.dias);
+                setTipo(m.tipo);
+              }}
+              className="min-h-11 cursor-pointer rounded-lg border border-border bg-card px-3 py-2 text-left hover:border-primary hover:bg-muted"
+            >
+              <span className="block text-sm font-semibold">{m.nome}</span>
+              <span className="block text-xs text-muted-foreground">{m.descricao}</span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-medium">Horários de cada dia</legend>
+        <div className="flex flex-col divide-y divide-border rounded-lg border border-border">
+          {dias.map((d, i) => (
+            <div key={i} className="flex flex-col gap-2 p-3">
+              <div className="flex items-center gap-2">
+                <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 text-sm font-semibold">
+                  <input type="checkbox" checked={!!d} onChange={(e) => alternarDia(i, e.target.checked)} className="size-5 shrink-0 accent-[var(--marca)]" />
+                  {NOMES_DIAS[i]}
+                  {!d && <span className="font-normal text-muted-foreground">· folga</span>}
+                </label>
+                {d && <span className="shrink-0 text-sm font-semibold tabular-nums">{formatarMinutos(minutosPorDia(dias)[i])}</span>}
+              </div>
+              {d && (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {(
+                    [
+                      ["entrada", "Entrada"],
+                      ["saida_intervalo", "Saída intervalo"],
+                      ["volta_intervalo", "Volta intervalo"],
+                      ["saida", "Saída"],
+                    ] as const
+                  ).map(([nome, rotulo]) => (
+                    <label key={nome} className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+                      {rotulo}
+                      <input type="time" value={d[nome] ?? ""} onChange={(e) => mudarDia(i, nome, e.target.value)} className={campo} />
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        <p className="text-sm">
+          Carga semanal: <strong className="tabular-nums">{formatarMinutos(carga)}</strong>
+        </p>
+      </fieldset>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+          Tipo de jornada
+          <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoJornada)} className="min-h-11 w-full min-w-0 rounded-lg border border-border bg-card px-3 font-normal">
+            {(Object.keys(ROTULO_TIPO) as TipoJornada[]).map((t) => (
+              <option key={t} value={t}>
+                {ROTULO_TIPO[t]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+          Vale a partir de
+          <input type="date" value={vigente} onChange={(e) => setVigente(e.target.value)} className="min-h-11 rounded-lg border border-border bg-card px-3 font-normal" />
+        </label>
+      </div>
+
+      <div className="flex flex-col gap-2" aria-live="polite">
+        <p className="text-sm font-medium">Conferência com a EC 141/2026</p>
+        {verificacoes.map(({ titulo, r }) => (
+          <ResultadoVerificacaoView key={titulo} titulo={titulo} r={r} />
+        ))}
+      </div>
+
+      <Botao
+        type="button"
+        carregando={salvando}
+        textoCarregando="Salvando…"
+        className="w-full sm:w-fit"
+        onClick={() =>
+          iniciar(async () => {
+            setEstado({});
+            setEstado(await salvarJornada({ funcionario: funcionarioId, vigente_desde: vigente, tipo, dias }));
+          })
+        }
+      >
+        Salvar jornada
+      </Botao>
+    </div>
+  );
+}

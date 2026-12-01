@@ -457,6 +457,12 @@ Além das tabelas da seção 7 do prompt:
 
 > **Diferenciais (30/11/2026):** os Módulos A–H do `PROMPT-diferenciais-ponto.md` foram analisados em [docs/DIFERENCIAIS-ANALISE.md](docs/DIFERENCIAIS-ANALISE.md) (modelo de dados, regras com exemplos numéricos, layout do PDF). Eles detalham e ampliam as Etapas 2 a 4 abaixo; a ordem de execução segue a seção 5 daquele documento.
 
+### Fase 1 dos diferenciais (Módulo A) ⭐ em andamento
+- [x] **Parte 1 (01/12/2026):** motor de regras da EC 141/2026 (44h → 42h em 16/12/2026 → 40h em 16/12/2027, 2 folgas, divisores 220/210/200), verificador de adequação testado contra o script da skill `escala-5x2-ec141` (21 testes de gabarito), jornada do funcionário com vigência e histórico imutável, regras da empresa (banco de horas padrão), tela **Adequação EC 141**.
+- [ ] Parte 2: apuração diária (previsto × trabalhado, extras, atrasos, faltas) na pasta do funcionário.
+- [ ] Parte 3: atestados/abonos (tratamentos), feriados e horário de funcionamento da filial.
+- [ ] Parte 4: apuração automática diária (pg_cron) e base do banco de horas.
+
 ### Etapa 2 — Motor de cálculo e espelho (5–6 semanas)
 - [ ] `calc-engine` com testes (tolerância, intervalo, interjornada, extras, noturno com hora reduzida, virada de dia, 12x36, feriados, banco de horas).
 - [ ] Tratamentos/abonos com anexo e histórico; fluxo de aprovação.

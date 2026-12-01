@@ -4,7 +4,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FotoCadastro } from "@/components/funcionarios/foto-cadastro";
 import { BotaoNovoPin, FormEditarFuncionario } from "@/components/funcionarios/forms";
+import { FormJornada } from "@/components/jornada/form-jornada";
 import { exigirPerfil } from "@/lib/auth/dal";
+import { diaNoFuso } from "@/lib/batidas";
+import { jornadaVigente, ROTULO_TIPO } from "@/lib/jornada/jornada";
+import { formatarMinutos } from "@/lib/jornada/regras";
+import { carregarJornadas, carregarRegras } from "@/lib/jornada/servidor";
 
 export const metadata: Metadata = { title: "Editar funcionário" };
 
@@ -23,6 +28,11 @@ export default async function PaginaEditarFuncionario({ params }: { params: Prom
     supabase.from("filiais").select("id, nome").eq("empresa_id", empresa.empresa_id).eq("ativo", true).order("nome"),
   ]);
   if (!f) notFound();
+
+  const hoje = diaNoFuso(new Date());
+  const [jornadas, regras] = await Promise.all([carregarJornadas(supabase, empresa.empresa_id, f.id), carregarRegras(supabase, empresa.empresa_id)]);
+  const atual = jornadaVigente(jornadas, hoje) ?? jornadas[jornadas.length - 1] ?? null;
+  const brData = (iso: string) => iso.split("-").reverse().join("/");
 
   const { data: historico } = await supabase
     .from("consentimentos")
@@ -48,7 +58,7 @@ export default async function PaginaEditarFuncionario({ params }: { params: Prom
   }
 
   return (
-    <div className="max-w-xl">
+    <div className="max-w-2xl">
       <Link href="/painel/funcionarios" className="mb-4 inline-flex min-h-11 items-center gap-2 rounded text-sm font-medium text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden="true" /> Voltar para funcionários
       </Link>
@@ -57,6 +67,30 @@ export default async function PaginaEditarFuncionario({ params }: { params: Prom
       <div className="flex flex-col gap-6">
         <section className="rounded-xl border border-border bg-card p-5">
           <FormEditarFuncionario filiais={filiais ?? []} funcionario={f} />
+        </section>
+        <section className="rounded-xl border border-border bg-card p-5" aria-labelledby="titulo-jornada">
+          <h2 id="titulo-jornada" className="mb-1 font-semibold">Jornada de trabalho</h2>
+          <p className="mb-4 text-sm text-muted-foreground">
+            Base do cálculo de horas extras, atrasos e banco de horas. Mudar a jornada cria um novo registro a partir de uma data; o histórico é mantido.
+          </p>
+          <FormJornada
+            funcionarioId={f.id}
+            inicial={atual ? { tipo: atual.tipo, dias: atual.dias } : null}
+            regras={{ norma_coletiva_8h24: regras.norma_coletiva_8h24, regime_compensatorio_cct: regras.regime_compensatorio_cct }}
+            hoje={hoje}
+          />
+          {jornadas.length > 0 && (
+            <details className="mt-4 text-sm">
+              <summary className="cursor-pointer font-medium text-muted-foreground">Histórico de jornadas ({jornadas.length})</summary>
+              <ul className="mt-2 space-y-1">
+                {jornadas.map((j) => (
+                  <li key={j.id} className="text-muted-foreground">
+                    A partir de <strong className="text-foreground">{brData(j.vigente_desde)}</strong> — {ROTULO_TIPO[j.tipo]} · {formatarMinutos(j.carga_semanal_min)}/semana
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </section>
         <section className="rounded-xl border border-border bg-card p-5" aria-labelledby="titulo-foto">
           <h2 id="titulo-foto" className="mb-1 font-semibold">Foto de cadastro e consentimento (LGPD)</h2>
