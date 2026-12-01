@@ -455,6 +455,8 @@ Além das tabelas da seção 7 do prompt:
 - [ ] Painel: lista "Agora", espelho simples.
 - **Pronto quando:** marcação do toque à confirmação em < 5 s; push em < 10 s; nenhuma marcação pode ser alterada nem pelo `service_role` sem disparar erro.
 
+> **Diferenciais (30/11/2026):** os Módulos A–H do `PROMPT-diferenciais-ponto.md` foram analisados em [docs/DIFERENCIAIS-ANALISE.md](docs/DIFERENCIAIS-ANALISE.md) (modelo de dados, regras com exemplos numéricos, layout do PDF). Eles detalham e ampliam as Etapas 2 a 4 abaixo; a ordem de execução segue a seção 5 daquele documento.
+
 ### Etapa 2 — Motor de cálculo e espelho (5–6 semanas)
 - [ ] `calc-engine` com testes (tolerância, intervalo, interjornada, extras, noturno com hora reduzida, virada de dia, 12x36, feriados, banco de horas).
 - [ ] Tratamentos/abonos com anexo e histórico; fluxo de aprovação.
