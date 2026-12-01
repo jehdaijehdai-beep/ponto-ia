@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import { z } from "zod";
 import { detectarTipoImagem } from "@/lib/imagem";
 import { contextoDoToken, erro, erroDoBanco, json, obterToken, origemValida } from "@/lib/quiosque/servidor";
+import { notificarBatida } from "@/lib/push";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 
 const TAMANHO_MAXIMO_FOTO = 600 * 1024;
@@ -73,5 +74,9 @@ export async function POST(req: NextRequest) {
     if (caminho) await admin.storage.from("selfies").remove([caminho]);
   }
   if (error) return erroDoBanco(error);
+
+  // Notifica os responsáveis DEPOIS de responder ao tablet (não atrasa a batida).
+  const marcacaoId = (resultado as { marcacao?: { id?: string } } | null)?.marcacao?.id;
+  if (marcacaoId) after(() => notificarBatida(marcacaoId));
   return json(resultado);
 }

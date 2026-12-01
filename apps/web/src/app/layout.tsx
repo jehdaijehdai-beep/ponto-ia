@@ -15,6 +15,8 @@ export const metadata: Metadata = {
   title: { default: "Ponto.IA", template: "%s · Ponto.IA" },
   description: "Ponto eletrônico inteligente (REP-P) para empresas.",
   robots: { index: false, follow: false },
+  icons: { icon: "/icone-192.png", apple: "/apple-touch-icon.png" },
+  appleWebApp: { capable: true, title: "Ponto.IA", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

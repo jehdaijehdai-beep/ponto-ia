@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Clock, IdCard, LayoutDashboard, Palette, Tablet, Users } from "lucide-react";
+import { Bell, Building2, Clock, IdCard, LayoutDashboard, Palette, Tablet, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -10,6 +10,7 @@ const ICONES = {
   funcionarios: IdCard,
   tablets: Tablet,
   filiais: Building2,
+  notificacoes: Bell,
   equipe: Users,
   aparencia: Palette,
 } as const;

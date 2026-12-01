@@ -1,0 +1,123 @@
+import "server-only";
+import * as webpush from "web-push";
+import { TIPOS, type TipoMarcacao } from "@/components/quiosque/tipos";
+import { publicEnv } from "@/lib/env";
+import { serverEnv } from "@/lib/env.server";
+import { criarClienteAdmin } from "@/lib/supabase/admin";
+
+export function pushConfigurado(): boolean {
+  return !!publicEnv.NEXT_PUBLIC_VAPID_PUBLIC_KEY && !!serverEnv.VAPID_PRIVATE_KEY;
+}
+
+let configurado = false;
+function configurar() {
+  if (configurado) return;
+  webpush.setVapidDetails(serverEnv.VAPID_SUBJECT, publicEnv.NEXT_PUBLIC_VAPID_PUBLIC_KEY, serverEnv.VAPID_PRIVATE_KEY);
+  configurado = true;
+}
+
+export type Mensagem = { titulo: string; corpo: string; url: string; tag: string };
+
+type Destino = { inscricao_id: string; endpoint: string; p256dh: string; auth: string };
+
+/** Envia para uma lista de aparelhos; remove inscrições que expiraram (404/410). */
+async function enviar(destinos: Destino[], mensagem: Mensagem) {
+  configurar();
+  const admin = criarClienteAdmin();
+  const resultados = await Promise.all(
+    destinos.map(async (d) => {
+      try {
+        await webpush.sendNotification(
+          { endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } },
+          JSON.stringify(mensagem),
+          { TTL: 60 * 60 * 6, urgency: "high", topic: mensagem.tag.slice(0, 32).replace(/[^A-Za-z0-9_-]/g, "") || undefined },
+        );
+        return { d, status: "enviado" as const };
+      } catch (e) {
+        const codigo = (e as { statusCode?: number }).statusCode;
+        if (codigo === 404 || codigo === 410) {
+          await admin.from("inscricoes_push").delete().eq("id", d.inscricao_id);
+          return { d, status: "expirado" as const };
+        }
+        return { d, status: "falhou" as const };
+      }
+    }),
+  );
+  const enviados = resultados.filter((r) => r.status === "enviado").map((r) => r.d.inscricao_id);
+  if (enviados.length) await admin.from("inscricoes_push").update({ ultimo_envio_em: new Date().toISOString() }).in("id", enviados);
+  return resultados;
+}
+
+/**
+ * Notifica os responsáveis sobre uma batida. Texto:
+ *   "João Pereira — ENTRADA"
+ *   "Segunda-feira, 30/11/2026 às 08:02 · Matriz Centro"
+ * Nunca lança erro (não pode atrapalhar o registro do ponto).
+ */
+export async function notificarBatida(marcacaoId: string) {
+  if (!pushConfigurado()) return;
+  try {
+    const admin = criarClienteAdmin();
+    const [{ data: m }, { data: destinos }] = await Promise.all([
+      admin
+        .from("marcacoes")
+        .select("id, empresa_id, funcionario_id, tipo, data_hora, fuso, metodo_identificacao, funcionarios(nome), filiais(nome)")
+        .eq("id", marcacaoId)
+        .single<{
+          id: string;
+          empresa_id: string;
+          funcionario_id: string;
+          tipo: TipoMarcacao;
+          data_hora: string;
+          fuso: string;
+          metodo_identificacao: string;
+          funcionarios: { nome: string } | null;
+          filiais: { nome: string } | null;
+        }>(),
+      admin.rpc("destinatarios_batida", { p_marcacao: marcacaoId }),
+    ]);
+    if (!m || !destinos?.length) return;
+
+    const quando = new Date(m.data_hora);
+    const dia = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric", timeZone: m.fuso }).format(quando);
+    const hora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: m.fuso }).format(quando);
+    const tipo = TIPOS[m.tipo].rotulo.toUpperCase();
+    const corpo = `${dia.charAt(0).toUpperCase()}${dia.slice(1)} às ${hora} · ${m.filiais?.nome ?? ""}${
+      m.metodo_identificacao === "nome_foto" ? " · foto para conferência" : ""
+    }`;
+    const url = `/painel/batidas/funcionario/${m.funcionario_id}`;
+    const tag = `batida-${m.funcionario_id}`;
+
+    const lista = destinos as (Destino & { usuario_id: string; ocultar_nome: boolean })[];
+    const comNome = lista.filter((d) => !d.ocultar_nome);
+    const semNome = lista.filter((d) => d.ocultar_nome);
+    const resultados = [
+      ...(comNome.length ? await enviar(comNome, { titulo: `${m.funcionarios?.nome ?? "Funcionário"} — ${tipo}`, corpo, url, tag }) : []),
+      ...(semNome.length ? await enviar(semNome, { titulo: "Nova marcação registrada", corpo: `${tipo} · ${corpo}`, url, tag }) : []),
+    ];
+
+    await admin.from("notificacoes_log").insert(
+      resultados.map((r) => ({
+        empresa_id: m.empresa_id,
+        usuario_id: lista.find((d) => d.inscricao_id === r.d.inscricao_id)?.usuario_id ?? null,
+        marcacao_id: m.id,
+        tipo: "batida",
+        status: r.status,
+      })),
+    );
+  } catch {
+    // Falha de notificação nunca derruba o registro do ponto.
+  }
+}
+
+/** Notificação de teste para os aparelhos do próprio usuário. */
+export async function enviarTeste(inscricoes: Destino[]) {
+  if (!pushConfigurado() || !inscricoes.length) return 0;
+  const r = await enviar(inscricoes, {
+    titulo: "Ponto.IA — notificações ativadas",
+    corpo: "Você vai receber um aviso a cada batida de ponto da sua equipe.",
+    url: "/painel/batidas",
+    tag: "teste",
+  });
+  return r.filter((x) => x.status === "enviado").length;
+}

@@ -446,7 +446,8 @@ Além das tabelas da seção 7 do prompt:
 - [x] **Quiosque web** (abre no navegador do tablet): pareamento por código, descanso com hora do servidor, PIN no teclado da tela, registro pelo nome com câmera automática, 4 marcações com sugestão, selfie com contagem, confirmação de batida repetida, comprovante com QR Code.
 - [ ] Checagem de requisitos do aparelho no pareamento + homologação dos 2–3 primeiros modelos (5B.3).
 - [x] Comprovante digital pelo QR Code (empresa, CNPJ, local, nome, CPF mascarado, data, hora, NSR, hash). *Falta: PDF e envio por e-mail.*
-- [ ] App empregador: login, tela "Agora" (Realtime), push FCM **a cada batida com nome, dia, data, horário e filial (5A.4)**, atraso.
+- [x] Notificação push a cada batida (5A.4): Web Push pelo próprio painel instalado no celular (PWA) — nome, tipo, dia da semana, data, horário e filial; só para quem acompanha a filial; ocultar nome; horário de silêncio; teste; log de envios. *(App Flutter do empregador fica para depois; o push já funciona sem ele.)*
+- [ ] App empregador: tela "Agora" (Realtime), aviso de atraso.
 - [x] Painel: telas Funcionários, Tablets (conectar/revogar/online) e Batidas (foto por link assinado, dia, horário, NSR, método; acesso às fotos registrado para a LGPD).
 - [x] Batidas organizadas para equipes grandes: tabela do dia (uma linha por funcionário), filtros, pasta do funcionário com o mês, foto só ao clicar.
 - [x] Foto de cadastro com termo de consentimento LGPD (imprimir, registrar aceite/recusa/revogação com histórico imutável; revogar apaga a foto).
