@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { salvarJornada, type EstadoJornada } from "@/app/painel/jornada/actions";
 import { Aviso } from "@/components/ui/aviso";
 import { Botao } from "@/components/ui/botao";
-import { cargaSemanal, MODELOS, minutosPorDia, NOMES_DIAS, ROTULO_TIPO, type Dias, type TipoJornada } from "@/lib/jornada/jornada";
+import { cargaSemanal, MODELOS, minutosPorDia, NOMES_DIAS, problemasDeHorario, ROTULO_TIPO, type Dias, type TipoJornada } from "@/lib/jornada/jornada";
 import { formatarMinutos, MARCOS } from "@/lib/jornada/regras";
 import { verificarSemana } from "@/lib/jornada/verificador";
 import { ResultadoVerificacaoView } from "./resultado-verificacao";
@@ -35,7 +35,12 @@ export function FormJornada({ funcionarioId, inicial, regras, hoje }: Props) {
   }, [dias, vigente, regras]);
 
   const mudarDia = (i: number, campoNome: "entrada" | "saida_intervalo" | "volta_intervalo" | "saida", valor: string) =>
-    setDias((atual) => atual.map((d, k) => (k === i && d ? { ...d, [campoNome]: valor || null } : d)) as Dias);
+    // Entrada/saída guardam "" enquanto vazias (o cálculo trata como 0); intervalo vazio vira null.
+    setDias((atual) =>
+      atual.map((d, k) =>
+        k === i && d ? { ...d, [campoNome]: campoNome === "entrada" || campoNome === "saida" ? valor : valor || null } : d,
+      ) as Dias,
+    );
   const alternarDia = (i: number, trabalha: boolean) =>
     setDias((atual) =>
       atual.map((d, k) => (k === i ? (trabalha ? { entrada: "08:00", saida_intervalo: "12:00", volta_intervalo: "13:00", saida: "17:00" } : null) : d)) as Dias,
@@ -75,7 +80,7 @@ export function FormJornada({ funcionarioId, inicial, regras, hoje }: Props) {
                 <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 text-sm font-semibold">
                   <input type="checkbox" checked={!!d} onChange={(e) => alternarDia(i, e.target.checked)} className="size-5 shrink-0 accent-[var(--marca)]" />
                   {NOMES_DIAS[i]}
-                  {!d && <span className="font-normal text-muted-foreground">· folga</span>}
+                  {!d && <span className="font-normal text-muted-foreground">{" · folga"}</span>}
                 </label>
                 {d && <span className="shrink-0 text-sm font-semibold tabular-nums">{formatarMinutos(minutosPorDia(dias)[i])}</span>}
               </div>
@@ -136,6 +141,9 @@ export function FormJornada({ funcionarioId, inicial, regras, hoje }: Props) {
         onClick={() =>
           iniciar(async () => {
             setEstado({});
+            const problemas = problemasDeHorario(dias);
+            if (problemas.length) return setEstado({ erro: problemas[0] });
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(vigente)) return setEstado({ erro: "Informe a data em que a jornada começa a valer." });
             setEstado(await salvarJornada({ funcionario: funcionarioId, vigente_desde: vigente, tipo, dias }));
           })
         }

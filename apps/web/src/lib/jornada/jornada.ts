@@ -1,5 +1,5 @@
 // Jornada contratual: formato, carga e modelos prontos (compartilhado entre servidor e navegador).
-import { horaParaMinutos } from "./regras";
+import { horaParaMinutos, horaValida } from "./regras";
 
 export type DiaJornada = { entrada: string; saida_intervalo?: string | null; volta_intervalo?: string | null; saida: string } | null;
 export type Dias = DiaJornada[]; // 7 posições: seg..dom
@@ -29,14 +29,17 @@ export const ROTULO_TIPO: Record<TipoJornada, string> = {
   personalizada: "Personalizada",
 };
 
-/** Minutos de trabalho de um dia (desconta o intervalo; aceita jornada que passa da meia-noite). */
+/**
+ * Minutos de trabalho de um dia (desconta o intervalo; aceita jornada que passa da meia-noite).
+ * Campos vazios ou incompletos contam 0 — nunca lança erro (o formulário continua funcionando).
+ */
 export function minutosDoDia(d: DiaJornada): number {
-  if (!d) return 0;
+  if (!d || !horaValida(d.entrada) || !horaValida(d.saida)) return 0;
   const e = horaParaMinutos(d.entrada);
   let s = horaParaMinutos(d.saida);
   if (s <= e) s += 1440;
   let intervalo = 0;
-  if (d.saida_intervalo && d.volta_intervalo) {
+  if (horaValida(d.saida_intervalo) && horaValida(d.volta_intervalo)) {
     let si = horaParaMinutos(d.saida_intervalo);
     let vi = horaParaMinutos(d.volta_intervalo);
     if (si < e) si += 1440;
@@ -47,6 +50,19 @@ export function minutosDoDia(d: DiaJornada): number {
 }
 
 export const minutosPorDia = (dias: Dias) => dias.map(minutosDoDia);
+
+/** Problemas de preenchimento (para avisar antes de salvar). Lista vazia = ok. */
+export function problemasDeHorario(dias: Dias): string[] {
+  const nomes = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"];
+  const problemas: string[] = [];
+  dias.forEach((d, i) => {
+    if (!d) return;
+    if (!horaValida(d.entrada) || !horaValida(d.saida)) problemas.push(`Preencha a entrada e a saída de ${nomes[i]}.`);
+    else if (horaValida(d.saida_intervalo) !== horaValida(d.volta_intervalo))
+      problemas.push(`Preencha a saída e a volta do intervalo de ${nomes[i]} (ou deixe as duas em branco).`);
+  });
+  return problemas;
+}
 export const cargaSemanal = (dias: Dias) => minutosPorDia(dias).reduce((a, b) => a + b, 0);
 
 const dia = (entrada: string, si: string | null, vi: string | null, saida: string): DiaJornada => ({ entrada, saida_intervalo: si, volta_intervalo: vi, saida });

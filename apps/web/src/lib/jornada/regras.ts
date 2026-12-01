@@ -59,8 +59,13 @@ export function formatarMinutos(min: number): string {
   return `${sinal}${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}`;
 }
 
-/** "08:30" -> 510 */
-export function horaParaMinutos(hhmm: string): number {
-  const [h, m] = hhmm.split(":").map(Number);
-  return h * 60 + m;
+/** "08:30" -> 510. Valor vazio ou inválido -> NaN (nunca lança erro). */
+export function horaParaMinutos(hhmm: string | null | undefined): number {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)/.exec(hhmm ?? "");
+  return m ? Number(m[1]) * 60 + Number(m[2]) : Number.NaN;
+}
+
+/** Horário "HH:MM" válido? */
+export function horaValida(hhmm: string | null | undefined): boolean {
+  return !Number.isNaN(horaParaMinutos(hhmm));
 }
