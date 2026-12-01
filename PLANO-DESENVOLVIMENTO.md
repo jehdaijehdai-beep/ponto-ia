@@ -419,7 +419,7 @@ Além das tabelas da seção 7 do prompt:
 > Progresso em 30/11/2026: banco base, RLS, login white-label com 2FA, sessões, equipe/convites e aparência do login **prontos e testados** (56 testes de banco, 12 unitários e 27 passos no navegador).
 
 - [x] Monorepo pnpm + CI (lint, tipos, testes, build, gitleaks, `pnpm audit`, testes de RLS). *Falta: Semgrep e ambientes staging/produção.*
-- [ ] Supabase na nuvem (sa-east-1). *Local pronto; projeto na nuvem depende da decisão do plano Supabase.*
+- [x] Supabase na nuvem (sa-east-1, projeto "Ponto i.a") com migrations aplicadas e login configurado; painel publicado na Vercel com deploy automático pelo GitHub. *Falta: plano Pro (backups/PITR) antes de clientes pagantes.*
 - [x] Migrations iniciais: empresas, filiais, usuários, vínculos N:N, branding, auditoria, log de acesso a dados.
 - [x] RLS base + suíte pgTAP (56 testes: isolamento entre empresas, 2FA no banco, imutabilidade, bloqueio de login, regras da equipe).
 - [x] Design system no Next.js: tokens no Tailwind v4, componentes base (Botão, Campo, Aviso). *Falta: Tabela, Badge, Card genéricos.*
