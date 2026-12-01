@@ -9,6 +9,8 @@ import { buscarBatidas, diaNoFuso, formatarDia, MES_REGEX, porTipo, type Batida 
 
 export const metadata: Metadata = { title: "Pasta do funcionário" };
 
+const CURTO = { entrada: "Ent.", saida_almoco: "S. alm.", volta_almoco: "V. alm.", saida: "Saída" } as const;
+
 function mesVizinho(mes: string, n: number) {
   const [a, m] = mes.split("-").map(Number);
   const d = new Date(Date.UTC(a, m - 1 + n, 1));
@@ -59,8 +61,8 @@ export default async function PastaFuncionario({
       <Link href="/painel/batidas" className="inline-flex min-h-11 w-fit items-center gap-2 rounded text-sm font-medium text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden="true" /> Voltar para as batidas do dia
       </Link>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div className="flex min-w-0 items-center gap-3">
           <span className="flex size-12 items-center justify-center rounded-xl bg-muted text-primary">
             <FolderOpen className="size-6" aria-hidden="true" />
           </span>
@@ -76,7 +78,7 @@ export default async function PastaFuncionario({
           <Link href={`?mes=${mesVizinho(mes, -1)}`} aria-label="Mês anterior" className="flex size-11 items-center justify-center rounded-lg border border-border bg-card hover:bg-muted">
             <ChevronLeft className="size-5" aria-hidden="true" />
           </Link>
-          <span className="min-w-40 text-center font-semibold first-letter:uppercase">{nomeMes}</span>
+          <span className="min-w-32 text-center font-semibold first-letter:uppercase sm:min-w-40">{nomeMes}</span>
           {mes >= mesAtual ? (
             <span className="flex size-11 items-center justify-center rounded-lg border border-border opacity-40" aria-hidden="true">
               <ChevronRight className="size-5" />
@@ -89,33 +91,35 @@ export default async function PastaFuncionario({
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <p className="text-sm text-muted-foreground">Dias com registro</p>
-          <p className="text-2xl font-bold tabular-nums">{porDia.size}</p>
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="rounded-xl border border-border bg-card px-3 py-2.5 sm:px-4 sm:py-3">
+          <p className="text-xs leading-tight text-muted-foreground sm:text-sm">Dias com registro</p>
+          <p className="text-xl font-bold tabular-nums sm:text-2xl">{porDia.size}</p>
         </div>
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <p className="text-sm text-muted-foreground">Batidas no mês</p>
-          <p className="text-2xl font-bold tabular-nums">{batidas.length}</p>
+        <div className="rounded-xl border border-border bg-card px-3 py-2.5 sm:px-4 sm:py-3">
+          <p className="text-xs leading-tight text-muted-foreground sm:text-sm">Batidas no mês</p>
+          <p className="text-xl font-bold tabular-nums sm:text-2xl">{batidas.length}</p>
         </div>
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <p className="text-sm text-muted-foreground">Horas trabalhadas</p>
-          <p className="text-sm text-muted-foreground">Cálculo de jornada chega na Etapa 2</p>
+        <div className="rounded-xl border border-border bg-card px-3 py-2.5 sm:px-4 sm:py-3">
+          <p className="text-xs leading-tight text-muted-foreground sm:text-sm">Horas trabalhadas</p>
+          <p className="text-xs text-muted-foreground sm:text-sm">Na Etapa 2</p>
         </div>
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-border bg-card">
-        <table className="w-full min-w-[720px] text-left text-sm">
+        <table className="w-full text-left text-xs sm:text-sm">
           <caption className="sr-only">Batidas de {f.nome} em {nomeMes}</caption>
           <thead className="border-b border-border bg-muted/50">
             <tr>
-              <th scope="col" className="px-4 py-3 font-medium text-muted-foreground">Dia</th>
+              <th scope="col" className="px-2 py-3 font-medium text-muted-foreground sm:px-4">Dia</th>
               {ORDEM_TIPOS.map((t) => {
                 const { rotulo, cor, icone: Icone } = TIPOS[t];
                 return (
-                  <th key={t} scope="col" className="px-2 py-3 font-semibold">
-                    <span className="inline-flex items-center gap-1.5" style={{ color: cor }}>
-                      <Icone className="size-4" aria-hidden="true" /> {rotulo}
+                  <th key={t} scope="col" className="px-1 py-3 font-semibold sm:px-2">
+                    <span className="inline-flex items-center gap-1 sm:gap-1.5" style={{ color: cor }}>
+                      <Icone className="hidden size-4 sm:block" aria-hidden="true" />
+                      <span className="sm:hidden" aria-hidden="true">{CURTO[t]}</span>
+                      <span className="sr-only sm:not-sr-only">{rotulo}</span>
                     </span>
                   </th>
                 );
@@ -130,12 +134,12 @@ export default async function PastaFuncionario({
               const diaCurto = formatarDia(d, { dateStyle: "short" });
               return (
                 <tr key={d} className={fimDeSemana && doDia.length === 0 ? "bg-muted/30" : ""}>
-                  <th scope="row" className="px-4 py-2 text-left font-normal whitespace-nowrap">
+                  <th scope="row" className="px-2 py-2 text-left font-normal whitespace-nowrap sm:px-4">
                     <span className="font-semibold tabular-nums">{formatarDia(d, { day: "2-digit", month: "2-digit" })}</span>{" "}
-                    <span className="text-muted-foreground">{formatarDia(d, { weekday: "short" })}</span>
+                    <span className="block text-muted-foreground sm:inline">{formatarDia(d, { weekday: "short" })}</span>
                   </th>
                   {ORDEM_TIPOS.map((t) => (
-                    <td key={t} className="px-2 py-1.5 align-top">
+                    <td key={t} className="px-0 py-1.5 align-top sm:px-2">
                       <CelulaBatidas batidas={grupos[t]} tipo={t} nome={f.nome} dia={diaCurto} />
                     </td>
                   ))}

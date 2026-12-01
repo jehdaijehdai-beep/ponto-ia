@@ -196,17 +196,17 @@ export function Quiosque() {
     >
       {/* Barra superior */}
       {ctx && tela.t !== "parear" && (
-        <header className="flex h-20 items-center gap-4 bg-primary px-6 text-on-primary">
+        <header className="flex h-16 items-center gap-3 bg-primary px-4 text-on-primary sm:h-20 sm:gap-4 sm:px-6">
           {ctx.marca.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={ctx.marca.logoUrl} alt={ctx.empresa.nome} className="h-12 w-auto max-w-[220px] object-contain" />
+            <img src={ctx.marca.logoUrl} alt={ctx.empresa.nome} className="h-9 w-auto max-w-[160px] object-contain sm:h-12 sm:max-w-[220px]" />
           ) : (
-            <span className="flex items-center gap-3 text-2xl font-bold">
-              <Clock3 className="size-8" aria-hidden="true" /> {ctx.empresa.nome}
+            <span className="flex min-w-0 items-center gap-2 text-lg font-bold sm:gap-3 sm:text-2xl">
+              <Clock3 className="size-6 shrink-0 sm:size-8" aria-hidden="true" /> <span className="truncate">{ctx.empresa.nome}</span>
             </span>
           )}
-          <span className="ml-auto text-xl opacity-90">{ctx.filial.nome}</span>
-          {tela.t !== "descanso" && <span className="text-3xl font-bold tabular-nums">{hora.slice(0, 5)}</span>}
+          <span className="ml-auto hidden text-xl opacity-90 sm:inline">{ctx.filial.nome}</span>
+          {tela.t !== "descanso" && <span className="ml-auto text-2xl font-bold tabular-nums sm:ml-0 sm:text-3xl">{hora.slice(0, 5)}</span>}
           {offline && (
             <span className="flex items-center gap-2 rounded-full bg-black/25 px-3 py-1 text-base" role="status">
               <WifiOff className="size-5" aria-hidden="true" /> Sem conexão
@@ -215,7 +215,7 @@ export function Quiosque() {
         </header>
       )}
 
-      <main className="flex flex-1 flex-col items-center justify-center p-6 sm:p-10">
+      <main className="flex flex-1 flex-col items-center justify-center p-4 sm:p-10">
         {tela.t === "carregando" && <Loader2 className="size-16 animate-spin text-slate-400" aria-label="Carregando" />}
 
         {tela.t === "parear" && <TelaParear onPareado={carregarContexto} />}
@@ -227,8 +227,8 @@ export function Quiosque() {
             className="flex size-full flex-1 cursor-pointer flex-col items-center justify-center gap-6 text-center"
           >
             <span className="text-[clamp(5rem,14vw,11rem)] leading-none font-bold tracking-tight tabular-nums">{hora}</span>
-            <span className="text-3xl text-slate-600 first-letter:uppercase">{data}</span>
-            <span className="mt-10 flex items-center gap-4 rounded-full bg-primary px-12 py-6 text-3xl font-bold text-on-primary shadow-lg">
+            <span className="text-xl text-slate-600 first-letter:uppercase sm:text-3xl">{data}</span>
+            <span className="mt-8 flex items-center gap-4 rounded-full bg-primary px-8 py-5 text-center text-xl font-bold text-on-primary shadow-lg sm:mt-10 sm:px-12 sm:py-6 sm:text-3xl">
               Toque para registrar o ponto
             </span>
           </button>
@@ -236,7 +236,7 @@ export function Quiosque() {
 
         {tela.t === "escolher" && (
           <Etapa titulo="Como você quer se identificar?" onVoltar={() => setTela({ t: "descanso" })}>
-            <div className="grid w-full max-w-3xl gap-6 sm:grid-cols-2">
+            <div className="grid w-full max-w-3xl gap-4 sm:grid-cols-2 sm:gap-6">
               <BotaoGrande icone={KeyRound} rotulo="Digitar meu PIN" onClick={() => setTela({ t: "pin" })} />
               <BotaoGrande icone={List} rotulo="Tocar no meu nome" onClick={() => setTela({ t: "lista" })} />
             </div>
@@ -289,7 +289,7 @@ export function Quiosque() {
 
         {tela.t === "tipo" && (
           <Etapa titulo={`${tela.func.nome}, o que você vai registrar?`} onVoltar={() => setTela({ t: "descanso" })}>
-            <div className="grid w-full max-w-5xl grid-cols-2 gap-6">
+            <div className="grid w-full max-w-5xl grid-cols-2 gap-3 sm:gap-6">
               {ORDEM_TIPOS.map((tipo) => {
                 const { rotulo, cor, icone: Icone } = TIPOS[tipo];
                 const sugerido = tipo === tela.proxima;
@@ -299,14 +299,14 @@ export function Quiosque() {
                     type="button"
                     onClick={() => setTela({ t: "foto", func: tela.func, metodo: tela.metodo, pin: tela.pin, tipo })}
                     style={{ backgroundColor: cor }}
-                    className={`relative flex min-h-40 cursor-pointer flex-col items-center justify-center gap-3 rounded-3xl text-4xl font-bold text-white uppercase shadow-md transition active:scale-95 ${
-                      sugerido ? "ring-8 ring-amber-300 ring-offset-4" : "opacity-90"
+                    className={`relative flex min-h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-3xl px-2 text-center text-xl leading-tight font-bold text-white uppercase shadow-md transition active:scale-95 sm:min-h-40 sm:gap-3 sm:text-4xl ${
+                      sugerido ? "ring-4 ring-amber-300 ring-offset-2 sm:ring-8 sm:ring-offset-4" : "opacity-90"
                     }`}
                   >
-                    <Icone className="size-14" aria-hidden="true" />
+                    <Icone className="size-10 sm:size-14" aria-hidden="true" />
                     {rotulo}
                     {sugerido && (
-                      <span className="absolute top-3 right-4 rounded-full bg-white px-3 py-1 text-base font-bold text-slate-900 normal-case">
+                      <span className="absolute top-2 right-2 rounded-full bg-white px-2 py-0.5 text-xs font-bold text-slate-900 normal-case sm:top-3 sm:right-4 sm:px-3 sm:py-1 sm:text-base">
                         Sugerido
                       </span>
                     )}
@@ -331,7 +331,7 @@ export function Quiosque() {
         )}
 
         {tela.t === "enviando" && (
-          <div className="flex flex-col items-center gap-6 text-3xl text-slate-600" role="status">
+          <div className="flex flex-col items-center gap-6 text-2xl text-slate-600 sm:text-3xl" role="status">
             <Loader2 className="size-20 animate-spin" aria-hidden="true" /> Registrando…
           </div>
         )}
@@ -340,21 +340,21 @@ export function Quiosque() {
           <Etapa titulo="Você acabou de registrar" onVoltar={() => setTela({ t: "descanso" })}>
             <div className="flex max-w-2xl flex-col items-center gap-8 text-center">
               <AlertTriangle className="size-20 text-[#C2410C]" aria-hidden="true" />
-              <p className="text-3xl">
+              <p className="text-xl sm:text-3xl">
                 Você registrou o ponto há <strong>{tela.segundos} segundos</strong>. Deseja registrar novamente?
               </p>
-              <div className="flex flex-wrap justify-center gap-6">
+              <div className="flex w-full flex-col gap-4 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-center sm:gap-6">
                 <button
                   type="button"
                   onClick={() => void enviar(tela.envio, true)}
-                  className="min-h-24 min-w-72 cursor-pointer rounded-2xl bg-primary px-10 text-3xl font-bold text-on-primary active:scale-95"
+                  className="min-h-20 w-full cursor-pointer rounded-2xl bg-primary px-6 text-2xl font-bold text-on-primary active:scale-95 sm:min-h-24 sm:w-auto sm:min-w-72 sm:px-10 sm:text-3xl"
                 >
                   Registrar mesmo assim
                 </button>
                 <button
                   type="button"
                   onClick={() => setTela({ t: "descanso" })}
-                  className="min-h-24 min-w-72 cursor-pointer rounded-2xl bg-white px-10 text-3xl font-bold ring-2 ring-slate-300 active:scale-95"
+                  className="min-h-20 w-full cursor-pointer rounded-2xl bg-white px-6 text-2xl font-bold ring-2 ring-slate-300 active:scale-95 sm:min-h-24 sm:w-auto sm:min-w-72 sm:px-10 sm:text-3xl"
                 >
                   Cancelar
                 </button>
@@ -368,11 +368,11 @@ export function Quiosque() {
         {tela.t === "erro" && (
           <div className="flex max-w-2xl flex-col items-center gap-8 text-center" role="alert">
             <AlertTriangle className="size-24 text-[#B91C1C]" aria-hidden="true" />
-            <p className="text-3xl font-semibold">{tela.mensagem}</p>
+            <p className="text-xl font-semibold sm:text-3xl">{tela.mensagem}</p>
             <button
               type="button"
               onClick={() => setTela({ t: "descanso" })}
-              className="min-h-24 min-w-80 cursor-pointer rounded-2xl bg-primary px-10 text-3xl font-bold text-on-primary active:scale-95"
+              className="min-h-20 w-full cursor-pointer rounded-2xl bg-primary px-6 text-2xl font-bold text-on-primary active:scale-95 sm:min-h-24 sm:w-auto sm:min-w-80 sm:px-10 sm:text-3xl"
             >
               Tentar novamente
             </button>
@@ -393,17 +393,17 @@ export function Quiosque() {
 
 function Etapa({ titulo, onVoltar, children }: { titulo: string; onVoltar: () => void; children: React.ReactNode }) {
   return (
-    <div className="flex w-full flex-1 flex-col items-center gap-10">
-      <div className="flex w-full max-w-5xl items-center gap-4">
+    <div className="flex w-full flex-1 flex-col items-center gap-6 sm:gap-10">
+      <div className="flex w-full max-w-5xl items-center gap-3 sm:gap-4">
         <button
           type="button"
           onClick={onVoltar}
-          className="flex min-h-20 cursor-pointer items-center gap-2 rounded-2xl bg-white px-6 text-2xl font-semibold ring-1 ring-slate-300 active:scale-95"
+          className="flex min-h-14 shrink-0 cursor-pointer items-center gap-2 rounded-2xl bg-white px-4 text-lg font-semibold ring-1 ring-slate-300 active:scale-95 sm:min-h-20 sm:px-6 sm:text-2xl"
         >
-          <X className="size-7" aria-hidden="true" /> Cancelar
+          <X className="size-6 sm:size-7" aria-hidden="true" /> Cancelar
         </button>
-        <h1 className="flex-1 text-center text-4xl font-bold">{titulo}</h1>
-        <span className="min-w-40" aria-hidden="true" />
+        <h1 className="flex-1 text-center text-2xl leading-tight font-bold sm:text-4xl">{titulo}</h1>
+        <span className="hidden min-w-40 sm:block" aria-hidden="true" />
       </div>
       <div className="flex w-full flex-1 flex-col items-center justify-center">{children}</div>
     </div>
@@ -415,9 +415,9 @@ function BotaoGrande({ icone: Icone, rotulo, onClick }: { icone: typeof KeyRound
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-56 cursor-pointer flex-col items-center justify-center gap-5 rounded-3xl bg-white text-4xl font-bold shadow-md ring-2 ring-slate-200 transition active:scale-95 active:bg-slate-100"
+      className="flex min-h-40 cursor-pointer flex-col items-center justify-center gap-4 rounded-3xl bg-white text-2xl font-bold shadow-md ring-2 ring-slate-200 transition active:scale-95 active:bg-slate-100 sm:min-h-56 sm:gap-5 sm:text-4xl"
     >
-      <Icone className="size-20 text-primary" aria-hidden="true" />
+      <Icone className="size-14 text-primary sm:size-20" aria-hidden="true" />
       {rotulo}
     </button>
   );
@@ -453,7 +453,7 @@ function TelaPin({
   const [enviando, setEnviando] = useState(false);
   return (
     <Etapa titulo="Digite seu PIN" onVoltar={onVoltar}>
-      <div className="flex flex-col items-center gap-6">
+      <div className="flex w-full max-w-md flex-col items-center gap-6">
         <PinSimples
           desabilitado={enviando}
           onCompleto={async (pin) => {
@@ -510,7 +510,7 @@ function TelaLista({
       {!lista ? (
         <Loader2 className="size-16 animate-spin text-slate-400" aria-label="Carregando" />
       ) : lista.length === 0 ? (
-        <p className="text-3xl text-slate-600">Nenhum funcionário cadastrado nesta filial.</p>
+        <p className="text-center text-xl text-slate-600 sm:text-3xl">Nenhum funcionário cadastrado nesta filial.</p>
       ) : (
         <div className="flex w-full max-w-6xl flex-col gap-6">
           {letras.length > 1 && (
@@ -519,7 +519,7 @@ function TelaLista({
                 type="button"
                 onClick={() => setLetra(null)}
                 aria-pressed={letra === null}
-                className={`min-h-20 min-w-24 cursor-pointer rounded-2xl px-5 text-2xl font-bold ring-1 ring-slate-300 ${letra === null ? "bg-primary text-on-primary" : "bg-white"}`}
+                className={`min-h-14 min-w-20 cursor-pointer rounded-2xl px-4 text-xl font-bold ring-1 ring-slate-300 sm:min-h-20 sm:min-w-24 sm:px-5 sm:text-2xl ${letra === null ? "bg-primary text-on-primary" : "bg-white"}`}
               >
                 Todos
               </button>
@@ -529,23 +529,23 @@ function TelaLista({
                   type="button"
                   onClick={() => setLetra(l)}
                   aria-pressed={letra === l}
-                  className={`size-20 cursor-pointer rounded-2xl text-3xl font-bold ring-1 ring-slate-300 ${letra === l ? "bg-primary text-on-primary" : "bg-white"}`}
+                  className={`size-14 cursor-pointer rounded-2xl text-2xl font-bold ring-1 ring-slate-300 sm:size-20 sm:text-3xl ${letra === l ? "bg-primary text-on-primary" : "bg-white"}`}
                 >
                   {l}
                 </button>
               ))}
             </div>
           )}
-          <div className="grid grid-cols-2 gap-5 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5 md:grid-cols-3">
             {filtrada.map((f) => (
               <button
                 key={f.id}
                 type="button"
                 onClick={() => onEscolher({ id: f.id, nome: f.nome_exibicao })}
-                className="flex min-h-28 cursor-pointer items-center gap-4 rounded-2xl bg-white px-5 text-left text-3xl font-bold shadow-sm ring-1 ring-slate-200 active:scale-95 active:bg-slate-100"
+                className="flex min-h-20 cursor-pointer items-center gap-4 rounded-2xl bg-white px-4 text-left text-2xl font-bold shadow-sm ring-1 ring-slate-200 active:scale-95 active:bg-slate-100 sm:min-h-28 sm:px-5 sm:text-3xl"
               >
-                <span className="flex size-16 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-                  <UserRound className="size-9" aria-hidden="true" />
+                <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary sm:size-16">
+                  <UserRound className="size-7 sm:size-9" aria-hidden="true" />
                 </span>
                 {f.nome_exibicao}
               </button>
@@ -570,7 +570,7 @@ function TelaConfirmar({ func, onSouEu, onNaoSouEu }: { func: Funcionario; onSou
 
   return (
     <div className="flex flex-col items-center gap-8">
-      <div className="flex size-56 items-center justify-center overflow-hidden rounded-3xl bg-primary text-7xl font-bold text-on-primary shadow-md">
+      <div className="flex size-44 items-center justify-center overflow-hidden rounded-3xl bg-primary text-6xl font-bold text-on-primary shadow-md sm:size-56 sm:text-7xl">
         {foto ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={foto} alt={`Foto de cadastro de ${func.nome}`} className="size-full object-cover" />
@@ -580,19 +580,19 @@ function TelaConfirmar({ func, onSouEu, onNaoSouEu }: { func: Funcionario; onSou
           func.nome.charAt(0)
         )}
       </div>
-      <p className="text-5xl font-bold">{func.nome}</p>
-      <div className="flex flex-wrap justify-center gap-6">
+      <p className="text-center text-3xl font-bold sm:text-5xl">{func.nome}</p>
+      <div className="flex w-full flex-col gap-4 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-center sm:gap-6">
         <button
           type="button"
           onClick={onSouEu}
-          className="flex min-h-24 min-w-72 cursor-pointer items-center justify-center gap-3 rounded-2xl bg-[#15803D] px-10 text-3xl font-bold text-white active:scale-95"
+          className="flex min-h-20 w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-[#15803D] px-6 text-2xl font-bold text-white active:scale-95 sm:min-h-24 sm:w-auto sm:min-w-72 sm:px-10 sm:text-3xl"
         >
           <CheckCircle2 className="size-9" aria-hidden="true" /> Sou eu
         </button>
         <button
           type="button"
           onClick={onNaoSouEu}
-          className="flex min-h-24 min-w-72 cursor-pointer items-center justify-center gap-3 rounded-2xl bg-white px-10 text-3xl font-bold ring-2 ring-slate-300 active:scale-95"
+          className="flex min-h-20 w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-white px-6 text-2xl font-bold ring-2 ring-slate-300 active:scale-95 sm:min-h-24 sm:w-auto sm:min-w-72 sm:px-10 sm:text-3xl"
         >
           <X className="size-9" aria-hidden="true" /> Não sou eu
         </button>
@@ -612,26 +612,26 @@ function TelaSucesso({ comp, semFoto, onFechar }: { comp: Comprovante; semFoto: 
 
   return (
     <button type="button" onClick={onFechar} className="flex w-full max-w-5xl cursor-pointer flex-col items-center gap-8" role="status" aria-live="polite">
-      <div className="flex items-center gap-4 text-5xl font-bold text-[#15803D]">
-        <CheckCircle2 className="size-16" aria-hidden="true" /> Ponto registrado
+      <div className="flex items-center gap-3 text-3xl font-bold text-[#15803D] sm:gap-4 sm:text-5xl">
+        <CheckCircle2 className="size-12 sm:size-16" aria-hidden="true" /> Ponto registrado
       </div>
-      <p className="text-4xl">
+      <p className="text-center text-2xl sm:text-4xl">
         {saudacao(horaNum)}, <strong>{comp.funcionario.nome.split(" ")[0]}</strong>!
       </p>
-      <div className="flex w-full flex-wrap items-center justify-center gap-10 rounded-3xl bg-white p-8 shadow-md ring-1 ring-slate-200">
+      <div className="flex w-full flex-wrap items-center justify-center gap-6 rounded-3xl bg-white p-5 shadow-md ring-1 ring-slate-200 sm:gap-10 sm:p-8">
         <div className="flex flex-col items-center gap-4">
-          <span style={{ backgroundColor: cor }} className="flex items-center gap-3 rounded-2xl px-8 py-4 text-4xl font-bold text-white uppercase">
-            <Icone className="size-12" aria-hidden="true" /> {rotulo}
+          <span style={{ backgroundColor: cor }} className="flex items-center gap-2 rounded-2xl px-5 py-3 text-2xl font-bold text-white uppercase sm:gap-3 sm:px-8 sm:py-4 sm:text-4xl">
+            <Icone className="size-8 sm:size-12" aria-hidden="true" /> {rotulo}
           </span>
-          <span className="text-[6rem] leading-none font-bold tabular-nums">{hora}</span>
-          <span className="text-2xl text-slate-600">{dia}</span>
-          <span className="flex items-center gap-2 text-2xl text-slate-600">
-            <Hash className="size-6" aria-hidden="true" /> NSR {marcacao.nsr}
+          <span className="text-6xl leading-none font-bold tabular-nums sm:text-[6rem]">{hora}</span>
+          <span className="text-lg text-slate-600 sm:text-2xl">{dia}</span>
+          <span className="flex items-center gap-2 text-lg text-slate-600 sm:text-2xl">
+            <Hash className="size-5 sm:size-6" aria-hidden="true" /> NSR {marcacao.nsr}
           </span>
         </div>
         <div className="flex flex-col items-center gap-3">
           <div className="rounded-2xl bg-white p-3 ring-1 ring-slate-200">
-            <QRCodeSVG value={url} size={200} level="M" />
+            <QRCodeSVG value={url} size={180} level="M" />
           </div>
           <span className="max-w-60 text-center text-lg text-slate-600">Leia o QR Code para ver seu comprovante</span>
         </div>
@@ -661,8 +661,8 @@ function TelaParear({ onPareado }: { onPareado: () => void }) {
       }}
     >
       <Clock3 className="size-20 text-slate-400" aria-hidden="true" />
-      <h1 className="text-4xl font-bold">Conectar este tablet</h1>
-      <p className="text-2xl text-slate-600">
+      <h1 className="text-3xl font-bold sm:text-4xl">Conectar este tablet</h1>
+      <p className="text-lg text-slate-600 sm:text-2xl">
         No painel do Ponto.IA, abra <strong>Tablets → Conectar tablet</strong> e digite aqui o código de 8 caracteres.
       </p>
       <label htmlFor="codigo" className="sr-only">
@@ -675,7 +675,7 @@ function TelaParear({ onPareado }: { onPareado: () => void }) {
         autoComplete="off"
         autoCapitalize="characters"
         spellCheck={false}
-        className="h-24 w-full rounded-2xl border-2 border-slate-300 bg-white text-center font-mono text-5xl tracking-[0.3em] uppercase focus:border-slate-900 focus:outline-none"
+        className="h-20 w-full rounded-2xl border-2 border-slate-300 bg-white text-center font-mono text-3xl tracking-[0.2em] uppercase focus:border-slate-900 focus:outline-none sm:h-24 sm:text-5xl sm:tracking-[0.3em]"
         placeholder="ABCD2345"
       />
       {erro && (
@@ -686,7 +686,7 @@ function TelaParear({ onPareado }: { onPareado: () => void }) {
       <button
         type="submit"
         disabled={codigo.length !== 8 || enviando}
-        className="min-h-24 w-full cursor-pointer rounded-2xl bg-slate-900 text-3xl font-bold text-white disabled:opacity-40"
+        className="min-h-20 w-full cursor-pointer rounded-2xl bg-slate-900 text-2xl font-bold text-white disabled:opacity-40 sm:min-h-24 sm:text-3xl"
       >
         {enviando ? "Conectando…" : "Conectar"}
       </button>

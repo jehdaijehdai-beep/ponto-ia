@@ -85,7 +85,7 @@ export default async function PaginaBatidas({
       </div>
 
       {/* Resumo */}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
         <Resumo titulo="Funcionários" valor={naFilial.length} />
         <Resumo titulo="Com registro" valor={comRegistro} destaque="text-green-800" />
         <Resumo titulo={ehHoje ? "Ainda sem registro" : "Sem registro"} valor={naFilial.length - comRegistro} destaque="text-orange-900" />
@@ -123,8 +123,46 @@ export default async function PaginaBatidas({
         <button type="submit" className="min-h-11 cursor-pointer rounded-lg bg-primary px-5 font-semibold text-on-primary hover:brightness-110">Filtrar</button>
       </form>
 
-      {/* Tabela: uma linha por funcionário */}
-      <div className="overflow-x-auto rounded-xl border border-border bg-card">
+      {/* Celular: um cartão por funcionário, 4 horários em grade 2x2 */}
+      <ul className="flex flex-col gap-3 md:hidden">
+        {linhas.map((f) => {
+          const suas = porFuncionario.get(f.id) ?? [];
+          const grupos = porTipo(suas);
+          return (
+            <li key={f.id} className={`rounded-xl border border-border bg-card p-3 ${f.ativo ? "" : "opacity-60"}`}>
+              <Link href={`/painel/batidas/funcionario/${f.id}?mes=${dia.slice(0, 7)}`} className="flex min-h-11 items-center gap-2 rounded">
+                <FolderOpen className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{f.nome}</span>
+                  <span className="block text-xs text-muted-foreground">{[f.cargo, !filialId && nomeFilial.get(f.filial_id)].filter(Boolean).join(" · ")}</span>
+                </span>
+                {suas.length === 0 && <span className="shrink-0 rounded-full bg-orange-50 px-2 py-0.5 text-xs font-semibold text-orange-900">Sem registro</span>}
+              </Link>
+              {suas.length > 0 && (
+                <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border pt-2">
+                  {ORDEM_TIPOS.map((t) => {
+                    const { rotulo, cor, icone: Icone } = TIPOS[t];
+                    return (
+                      <div key={t} className="flex min-w-0 items-center justify-between gap-1">
+                        <dt className="flex min-w-0 items-center gap-1 text-xs font-semibold" style={{ color: cor }}>
+                          <Icone className="size-3.5 shrink-0" aria-hidden="true" /> <span className="truncate">{rotulo}</span>
+                        </dt>
+                        <dd className="text-sm">
+                          <CelulaBatidas batidas={grupos[t]} tipo={t} nome={f.nome} dia={diaCurto} />
+                        </dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              )}
+            </li>
+          );
+        })}
+        {linhas.length === 0 && <li className="rounded-xl border border-border bg-card px-4 py-10 text-center text-muted-foreground">Nenhum funcionário encontrado com esses filtros.</li>}
+      </ul>
+
+      {/* Computador: tabela, uma linha por funcionário */}
+      <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block">
         <table className="w-full min-w-[760px] text-left text-sm">
           <caption className="sr-only">Batidas de {diaCurto}, uma linha por funcionário</caption>
           <thead className="border-b border-border bg-muted/50">
@@ -178,16 +216,16 @@ export default async function PaginaBatidas({
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-muted-foreground">Clique num horário para comparar a foto da batida com a foto de cadastro e marcar como conferida ou suspeita. Clique no nome para abrir a pasta do funcionário com o mês inteiro.</p>
+      <p className="text-xs text-muted-foreground">Toque ou clique num horário para comparar a foto da batida com a foto de cadastro e marcar como conferida ou suspeita. Clique no nome para abrir a pasta do funcionário com o mês inteiro.</p>
     </div>
   );
 }
 
 function Resumo({ titulo, valor, destaque = "" }: { titulo: string; valor: number; destaque?: string }) {
   return (
-    <div className="rounded-xl border border-border bg-card px-4 py-3">
-      <p className="text-sm text-muted-foreground">{titulo}</p>
-      <p className={`text-2xl font-bold tabular-nums ${destaque}`}>{valor}</p>
+    <div className="rounded-xl border border-border bg-card px-3 py-2.5 sm:px-4 sm:py-3">
+      <p className="text-xs leading-tight text-muted-foreground sm:text-sm">{titulo}</p>
+      <p className={`text-xl font-bold tabular-nums sm:text-2xl ${destaque}`}>{valor}</p>
     </div>
   );
 }

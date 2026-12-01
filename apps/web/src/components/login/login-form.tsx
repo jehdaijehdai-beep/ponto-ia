@@ -44,7 +44,7 @@ export function LoginForm({ slug }: { slug: string | null }) {
         <Campo rotulo="Senha" name="senha" type="password" autoComplete="current-password" required />
         <Link
           href={linkEsqueci}
-          className="self-end rounded text-sm font-medium text-primary underline-offset-4 hover:underline"
+          className="inline-flex min-h-11 items-center self-end rounded text-sm font-medium text-primary underline-offset-4 hover:underline"
         >
           Esqueci minha senha
         </Link>

@@ -25,7 +25,7 @@ export default async function PaginaEsqueciSenha({ searchParams }: { searchParam
         </BotaoEnviar>
         <Link
           href={branding ? `/${branding.slug}` : "/login"}
-          className="self-center rounded text-sm font-medium text-primary underline-offset-4 hover:underline"
+          className="inline-flex min-h-11 items-center self-center rounded text-sm font-medium text-primary underline-offset-4 hover:underline"
         >
           Voltar para o login
         </Link>

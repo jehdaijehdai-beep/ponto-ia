@@ -135,7 +135,7 @@ function FormFilialInterno({
 
       {editando && (
         <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border px-3 py-2.5">
-          <input type="checkbox" checked={ativo} onChange={(ev) => setAtivo(ev.target.checked)} className="mt-1 size-4 accent-[var(--marca)]" />
+          <input type="checkbox" checked={ativo} onChange={(ev) => setAtivo(ev.target.checked)} className="mt-1 size-5 shrink-0 accent-[var(--marca)]" />
           <span>
             <span className="block text-sm font-semibold">Filial ativa</span>
             <span className="block text-sm text-muted-foreground">

@@ -18,7 +18,7 @@ export default async function PaginaEquipe() {
   const nomeFilial = new Map(filiais.map((f) => [f.id, f.nome]));
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="grid gap-8 [&>*]:min-w-0 lg:grid-cols-[minmax(0,1fr)_380px]">
       <section aria-labelledby="titulo-equipe" className="flex flex-col gap-4">
         <div>
           <h1 id="titulo-equipe" className="text-2xl font-bold tracking-tight">
@@ -36,9 +36,9 @@ export default async function PaginaEquipe() {
                 ? "Todas as filiais"
                 : m.filiais_permitidas.map((id) => nomeFilial.get(id) ?? "Filial inativa").join(", ");
             return (
-              <li key={m.usuario_id} className={`flex flex-wrap items-center gap-4 px-5 py-4 ${m.ativo ? "" : "opacity-60"}`}>
+              <li key={m.usuario_id} className={`flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:gap-4 sm:px-5 ${m.ativo ? "" : "opacity-60"}`}>
                 <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 font-semibold">
+                  <p className="flex flex-wrap items-center gap-2 font-semibold break-words">
                     {m.nome || m.email}
                     {eu && <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold">Você</span>}
                     <span className="rounded-full border border-border px-2 py-0.5 text-xs font-semibold">
@@ -55,20 +55,20 @@ export default async function PaginaEquipe() {
                       </span>
                     )}
                   </p>
-                  <p className="truncate text-sm text-muted-foreground">{m.email}</p>
+                  <p className="text-sm break-all text-muted-foreground">{m.email}</p>
                   <p className="text-sm text-muted-foreground">
                     {filiaisTexto}
                     {m.ultimo_acesso_em && ` · último acesso ${formatoData.format(new Date(m.ultimo_acesso_em))}`}
                   </p>
                 </div>
                 {!eu && (
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
                     {m.ativo && m.convite_pendente && (
                       <form action={reenviarConvite}>
                         <input type="hidden" name="usuarioId" value={m.usuario_id} />
                         <button
                           type="submit"
-                          className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium hover:bg-muted"
+                          className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm font-medium hover:bg-muted"
                         >
                           <MailCheck className="size-4" aria-hidden="true" /> Reenviar
                         </button>
@@ -76,7 +76,7 @@ export default async function PaginaEquipe() {
                     )}
                     <Link
                       href={`/painel/equipe/${m.usuario_id}`}
-                      className="flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium hover:bg-muted"
+                      className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm font-medium hover:bg-muted"
                     >
                       <Pencil className="size-4" aria-hidden="true" /> Editar
                     </Link>

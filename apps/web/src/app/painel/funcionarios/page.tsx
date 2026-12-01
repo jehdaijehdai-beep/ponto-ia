@@ -22,7 +22,7 @@ export default async function PaginaFuncionarios() {
   const nomeFilial = new Map((filiais ?? []).map((f) => [f.id, f.nome]));
 
   return (
-    <div className={`grid gap-8 ${podeCadastrar ? "lg:grid-cols-[minmax(0,1fr)_400px]" : ""}`}>
+    <div className={`grid gap-8 [&>*]:min-w-0 ${podeCadastrar ? "lg:grid-cols-[minmax(0,1fr)_400px]" : ""}`}>
       <section aria-labelledby="titulo-func" className="flex flex-col gap-4">
         <div>
           <h1 id="titulo-func" className="text-2xl font-bold tracking-tight">
@@ -30,7 +30,41 @@ export default async function PaginaFuncionarios() {
           </h1>
           <p className="mt-1 text-muted-foreground">{funcionarios?.length ?? 0} cadastrado(s) nas filiais que você acompanha.</p>
         </div>
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        {/* Celular: cartões */}
+        <ul className="flex flex-col gap-3 md:hidden">
+          {(funcionarios ?? []).map((f) => (
+            <li key={f.id} className={`flex items-center gap-3 rounded-xl border border-border bg-card p-4 ${f.ativo ? "" : "opacity-60"}`}>
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">{f.nome}</p>
+                <p className="text-sm text-muted-foreground">
+                  {[f.cargo, nomeFilial.get(f.filial_id)].filter(Boolean).join(" · ")}
+                </p>
+                <p className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-xs text-muted-foreground">
+                  {f.cpf_mascarado}
+                  {!f.ativo && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 font-sans font-semibold">
+                      <UserX className="size-3" aria-hidden="true" /> Desligado
+                    </span>
+                  )}
+                </p>
+              </div>
+              {podeCadastrar && (
+                <Link
+                  href={`/painel/funcionarios/${f.id}`}
+                  className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium hover:bg-muted"
+                  aria-label={`Editar ${f.nome}`}
+                >
+                  <Pencil className="size-4" aria-hidden="true" /> Editar
+                </Link>
+              )}
+            </li>
+          ))}
+          {(funcionarios ?? []).length === 0 && (
+            <li className="rounded-xl border border-border bg-card px-4 py-10 text-center text-muted-foreground">Nenhum funcionário cadastrado ainda.</li>
+          )}
+        </ul>
+        {/* Computador: tabela */}
+        <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-border bg-muted/50 text-muted-foreground">
               <tr>

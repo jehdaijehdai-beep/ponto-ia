@@ -1,6 +1,7 @@
 import { Building, MapPin, Tablet, Users } from "lucide-react";
 import type { Metadata } from "next";
 import { exigirPainel } from "@/lib/auth/dal";
+import { rotuloFuso } from "@/lib/filiais";
 
 export const metadata: Metadata = { title: "Visão geral" };
 
@@ -27,15 +28,15 @@ export default async function PaginaPainel() {
         <p className="mt-1 text-muted-foreground">{empresa.nome_exibicao}</p>
       </div>
 
-      <section aria-label="Indicadores" className="grid gap-4 sm:grid-cols-3">
+      <section aria-label="Indicadores" className="grid grid-cols-3 gap-2 sm:gap-4">
         {cartoes.map(({ titulo, valor, icone: Icone, nota }) => (
-          <div key={titulo} className="rounded-xl border border-border bg-card p-5">
-            <div className="flex items-center justify-between text-sm font-medium text-muted-foreground">
-              {titulo}
-              <Icone className="size-5" aria-hidden="true" />
+          <div key={titulo} className="rounded-xl border border-border bg-card p-3 sm:p-5">
+            <div className="flex items-center justify-between gap-1 text-xs font-medium text-muted-foreground sm:text-sm">
+              <span className="truncate">{titulo}</span>
+              <Icone className="size-4 shrink-0 sm:size-5" aria-hidden="true" />
             </div>
-            <p className="mt-3 text-3xl font-bold tabular-nums">{valor}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{nota}</p>
+            <p className="mt-2 text-2xl font-bold tabular-nums sm:mt-3 sm:text-3xl">{valor}</p>
+            <p className="mt-1 hidden text-xs text-muted-foreground sm:block">{nota}</p>
           </div>
         ))}
       </section>
@@ -47,10 +48,13 @@ export default async function PaginaPainel() {
         {filiais && filiais.length > 0 ? (
           <ul className="divide-y divide-border">
             {filiais.map((f) => (
-              <li key={f.id} className="flex items-center gap-3 px-5 py-3">
-                <MapPin className="size-4 text-muted-foreground" aria-hidden="true" />
-                <span className="flex-1 font-medium">{f.nome}</span>
-                <span className="text-sm text-muted-foreground">{f.fuso}</span>
+              <li key={f.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">{f.nome}</span>
+                  <span className="block text-xs text-muted-foreground sm:hidden">{rotuloFuso(f.fuso)}</span>
+                </span>
+                <span className="hidden text-sm text-muted-foreground sm:inline">{rotuloFuso(f.fuso)}</span>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                     f.ativo ? "bg-green-50 text-green-800" : "bg-muted text-muted-foreground"

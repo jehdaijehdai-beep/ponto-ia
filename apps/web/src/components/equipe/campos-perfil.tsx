@@ -35,7 +35,7 @@ export function CamposPerfil({ meuPerfil, filiais, perfilInicial = "gestor", fil
               value={p}
               checked={perfil === p}
               onChange={() => setPerfil(p)}
-              className="mt-1 size-4 accent-[var(--marca)]"
+              className="mt-1 size-5 shrink-0 accent-[var(--marca)]"
             />
             <span>
               <span className="block text-sm font-semibold">{DESCRICAO_PERFIL[p].rotulo}</span>
@@ -49,7 +49,7 @@ export function CamposPerfil({ meuPerfil, filiais, perfilInicial = "gestor", fil
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-medium">Filiais que pode acompanhar</legend>
           <label className="flex min-h-11 cursor-pointer items-center gap-3">
-            <input type="checkbox" checked={todas} onChange={(e) => setTodas(e.target.checked)} className="size-4 accent-[var(--marca)]" />
+            <input type="checkbox" checked={todas} onChange={(e) => setTodas(e.target.checked)} className="size-5 shrink-0 accent-[var(--marca)]" />
             <span className="text-sm">Todas as filiais (inclusive as que forem criadas depois)</span>
           </label>
           {!todas && (
@@ -61,7 +61,7 @@ export function CamposPerfil({ meuPerfil, filiais, perfilInicial = "gestor", fil
                     name="filiais"
                     value={f.id}
                     defaultChecked={filiaisIniciais?.includes(f.id)}
-                    className="size-4 accent-[var(--marca)]"
+                    className="size-5 shrink-0 accent-[var(--marca)]"
                   />
                   <span className="text-sm">{f.nome}</span>
                 </label>

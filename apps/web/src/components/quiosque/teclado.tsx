@@ -18,10 +18,10 @@ export function TecladoNumerico({
     if (!desabilitado && valor.length < tamanho) onChange(valor + d);
   };
   const tecla =
-    "flex h-24 cursor-pointer select-none items-center justify-center rounded-2xl bg-white text-4xl font-bold text-slate-900 shadow-sm ring-1 ring-slate-200 transition active:scale-95 active:bg-slate-100 disabled:opacity-40";
+    "flex h-20 cursor-pointer select-none items-center justify-center rounded-2xl bg-white text-3xl font-bold text-slate-900 shadow-sm ring-1 ring-slate-200 transition active:scale-95 active:bg-slate-100 disabled:opacity-40 sm:h-24 sm:text-4xl";
 
   return (
-    <div className="flex flex-col items-center gap-6">
+    <div className="flex w-full max-w-md flex-col items-center gap-6">
       <div className="flex gap-3" aria-label={`${valor.length} de ${tamanho} números digitados`} role="status">
         {Array.from({ length: tamanho }).map((_, i) => (
           <span
@@ -30,13 +30,13 @@ export function TecladoNumerico({
           />
         ))}
       </div>
-      <div className="grid w-full max-w-md grid-cols-3 gap-4">
+      <div className="grid w-full max-w-md grid-cols-3 gap-3 sm:gap-4">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
           <button key={d} type="button" className={tecla} onClick={() => tocar(d)} disabled={desabilitado}>
             {d}
           </button>
         ))}
-        <button type="button" className={`${tecla} text-xl`} onClick={() => onChange("")} disabled={desabilitado}>
+        <button type="button" className={`${tecla} text-xl! sm:text-2xl!`} onClick={() => onChange("")} disabled={desabilitado}>
           Limpar
         </button>
         <button type="button" className={tecla} onClick={() => tocar("0")} disabled={desabilitado}>

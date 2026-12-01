@@ -51,7 +51,7 @@ export default async function PaginaEscolherEmpresa() {
         ))}
       </ul>
       <form action={sair} className="mt-6 text-center">
-        <button type="submit" className="cursor-pointer rounded text-sm font-medium text-muted-foreground hover:text-foreground hover:underline">
+        <button type="submit" className="min-h-11 cursor-pointer rounded px-2 text-sm font-medium text-muted-foreground hover:text-foreground hover:underline">
           Sair
         </button>
       </form>

@@ -37,7 +37,7 @@ export function FormEditarMembro({ meuPerfil, filiais, membro }: Props) {
           type="checkbox"
           checked={ativo}
           onChange={(e) => setAtivo(e.target.checked)}
-          className="mt-1 size-4 accent-[var(--marca)]"
+          className="mt-1 size-5 shrink-0 accent-[var(--marca)]"
         />
         <span>
           <span className="block text-sm font-semibold">Acesso ativo</span>

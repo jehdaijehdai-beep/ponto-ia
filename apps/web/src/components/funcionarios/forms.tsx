@@ -135,7 +135,7 @@ export function FormEditarFuncionario({
       </div>
       <Campo rotulo="Data de admissão" name="admissao" type="date" defaultValue={funcionario.data_admissao ?? ""} />
       <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border px-3 py-2.5">
-        <input type="checkbox" checked={ativo} onChange={(e) => setAtivo(e.target.checked)} className="mt-1 size-4 accent-[var(--marca)]" />
+        <input type="checkbox" checked={ativo} onChange={(e) => setAtivo(e.target.checked)} className="mt-1 size-5 shrink-0 accent-[var(--marca)]" />
         <span>
           <span className="block text-sm font-semibold">Funcionário ativo</span>
           <span className="block text-sm text-muted-foreground">Desligado não aparece no tablet e não consegue bater ponto. O histórico é mantido.</span>

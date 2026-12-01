@@ -11,7 +11,7 @@ type Prefs = { batidas: boolean; ocultar_nome: boolean; silencio_inicio: string 
 function Opcao({ nome, marcado, onChange, titulo, descricao }: { nome: string; marcado: boolean; onChange: (v: boolean) => void; titulo: string; descricao: string }) {
   return (
     <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border px-3 py-2.5">
-      <input type="checkbox" checked={marcado} onChange={(e) => onChange(e.target.checked)} className="mt-1 size-4 accent-[var(--marca)]" />
+      <input type="checkbox" checked={marcado} onChange={(e) => onChange(e.target.checked)} className="mt-1 size-5 shrink-0 accent-[var(--marca)]" />
       <input type="hidden" name={nome} value={marcado ? "sim" : "nao"} />
       <span>
         <span className="block text-sm font-semibold">{titulo}</span>
@@ -40,7 +40,7 @@ export function PreferenciasNotificacao({ inicial }: { inicial: Prefs }) {
         descricao='Mostra só "Nova marcação registrada" — útil se outras pessoas veem a tela do seu celular.'
       />
       <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border px-3 py-2.5">
-        <input type="checkbox" checked={silencio} onChange={(e) => setSilencio(e.target.checked)} className="mt-1 size-4 accent-[var(--marca)]" />
+        <input type="checkbox" checked={silencio} onChange={(e) => setSilencio(e.target.checked)} className="mt-1 size-5 shrink-0 accent-[var(--marca)]" />
         <span className="flex-1">
           <span className="block text-sm font-semibold">Horário de silêncio</span>
           <span className="block text-sm text-muted-foreground">Não avisa neste intervalo (no horário da filial).</span>

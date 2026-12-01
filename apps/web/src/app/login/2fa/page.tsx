@@ -28,7 +28,7 @@ export default async function Pagina2FA({ searchParams }: { searchParams: Promis
     >
       {temFator ? <Verificar2FA proximo={proximo} /> : <Cadastrar2FA />}
       <form action={sair} className="mt-6 text-center">
-        <button type="submit" className="cursor-pointer rounded text-sm font-medium text-muted-foreground hover:text-foreground hover:underline">
+        <button type="submit" className="min-h-11 cursor-pointer rounded px-2 text-sm font-medium text-muted-foreground hover:text-foreground hover:underline">
           Sair e entrar com outra conta
         </button>
       </form>

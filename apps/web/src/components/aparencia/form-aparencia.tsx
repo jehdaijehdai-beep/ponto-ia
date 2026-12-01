@@ -115,7 +115,7 @@ export function FormAparencia({ nome, slug, corInicial, mensagemInicial, logoUrl
         <Botao type="submit" carregando={pendente} textoCarregando="Salvando…">Salvar aparência</Botao>
         <p className="text-sm text-muted-foreground">
           Endereço do login da empresa:{" "}
-          <a href={linkLogin} target="_blank" rel="noopener" className="font-medium text-primary underline-offset-4 hover:underline">
+          <a href={linkLogin} target="_blank" rel="noopener" className="font-medium break-all text-primary underline-offset-4 hover:underline">
             {linkLogin.replace(/^https?:\/\//, "")}
           </a>
           <span className="sr-only"> (abre em nova aba)</span>

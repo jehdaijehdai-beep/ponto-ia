@@ -18,8 +18,8 @@ export default async function LayoutPainel({ children }: { children: React.React
   return (
     <div className="min-h-dvh" style={estiloMarca}>
       <header className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur print:hidden">
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6">
-          <Link href="/painel" className="flex items-center gap-2 rounded font-bold text-foreground">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:gap-4 sm:px-6">
+          <Link href="/painel" className="flex min-h-11 min-w-11 shrink-0 items-center gap-2 rounded font-bold text-foreground" aria-label="Ponto.IA — visão geral">
             <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-on-primary">
               <Clock3 className="size-5" aria-hidden="true" />
             </span>
@@ -61,7 +61,7 @@ export default async function LayoutPainel({ children }: { children: React.React
           </nav>
         </div>
       </header>
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-8">
         <NavPainel
           itens={[
             { href: "/painel", rotulo: "Visão geral", icone: "visao" },

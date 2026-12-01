@@ -28,7 +28,7 @@ export default async function PaginaTablets() {
   const agora = Date.now();
 
   return (
-    <div className={`grid gap-8 ${podeGerenciar ? "lg:grid-cols-[minmax(0,1fr)_380px]" : ""}`}>
+    <div className={`grid gap-8 [&>*]:min-w-0 ${podeGerenciar ? "lg:grid-cols-[minmax(0,1fr)_380px]" : ""}`}>
       <section aria-labelledby="titulo-tablets" className="flex flex-col gap-4">
         <div>
           <h1 id="titulo-tablets" className="text-2xl font-bold tracking-tight">

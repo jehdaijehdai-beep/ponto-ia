@@ -28,7 +28,7 @@ export default async function PaginaFiliais() {
   const contar = (lista: { filial_id: string }[] | null, id: string) => (lista ?? []).filter((x) => x.filial_id === id).length;
 
   return (
-    <div className={`grid gap-8 ${podeGerenciar ? "lg:grid-cols-[minmax(0,1fr)_440px]" : ""}`}>
+    <div className={`grid gap-8 [&>*]:min-w-0 ${podeGerenciar ? "lg:grid-cols-[minmax(0,1fr)_440px]" : ""}`}>
       <section aria-labelledby="titulo-filiais" className="flex flex-col gap-4">
         <div>
           <h1 id="titulo-filiais" className="text-2xl font-bold tracking-tight">
