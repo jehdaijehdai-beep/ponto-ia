@@ -12,8 +12,10 @@
 
 ### 1.0 ⚠️ Reforma da jornada — EC 141/2026 (fim da escala 6x1)
 
-Fontes: **Portaria MTE nº 2.041/2026** (texto oficial lido, DOU 23/11/2026, ed. 219-A), que regulamenta o
-**Decreto nº 13.173/2026** e a **Emenda Constitucional nº 141/2026** (promulgada em 16/10/2026).
+Fontes: **texto integral da EC 141/2026** (Planalto, via skill `escala-5x2-ec141` do dono do produto) e
+**Portaria MTE nº 2.041/2026** (texto oficial lido, DOU 23/11/2026, ed. 219-A), que regulamenta o
+**Decreto nº 13.173/2026**. A skill (escrita em 19/11/2026, antes da Portaria) traz também um script verificador
+(`scripts/verificar_escala.py`) que será usado como **gabarito dos testes** do verificador do Ponto.IA.
 
 | Período | Limite semanal | Repouso semanal | Divisor do salário-hora | Base |
 |---|---|---|---|---|
@@ -38,11 +40,24 @@ Regras oficiais que entram no motor de cálculo:
 - Cláusulas coletivas com limite acima do novo ou menos de 2 repousos **perdem efeito** (art. 13).
 - Revogado só o §2º do art. 58 da Portaria 671/2021; **o restante da 671 continua valendo** (arts. 19–20) → o REP-P do Ponto.IA segue válido.
 
-**Não confirmado em fonte oficial (só em sites de análise):** liminar do STF (Min. Flávio Dino, ADIs 8041/8042, 12/11/2026) que permitiria, sem norma coletiva, distribuir as 42h em **5 jornadas de até 8h24** até 15/12/2027, além de prazos para contratos públicos. → Entra como **opção configurável desligada por padrão**, marcada "confirmar com o jurídico".
+**Jornada de 8h24 (42h em 5 dias):**
+- **Com convenção/acordo coletivo:** **oficial** — EC 141, art. 7º: durante a 1ª etapa (até 15/12/2027) a norma coletiva pode ampliar a jornada diária para distribuir as 42h, respeitadas as 2 folgas. → opção "norma coletiva autoriza 8h24".
+- **Sem norma coletiva:** só em sites de análise — liminar do STF (Min. Flávio Dino, ADIs 8041/8042, 12/11/2026), **não confirmada em fonte oficial**. → opção separada, **desligada por padrão**, marcada "confirmar com o jurídico". Sem nenhuma das duas, acima de 8h/dia é hora extra (ou compensação válida).
+
+**Outros pontos do texto da EC (via skill):**
+- **Contratos com o poder público** com mão de obra dedicada (art. 9º): a redução de horas vale no aditamento ou, de qualquer forma, até **16/10/2027**; se as 2 folgas também esperam o aditamento é **controverso** (confirmar com jurídico). Sites citam liminar com prazo de 180 dias — não confirmado.
+- **Alta renda** (art. 8º): em 2026, 2,5 × teto do RGPS (R$ 8.475,55) ≈ **R$ 21.188,88** — atualizar todo ano.
+- **MEI/ME/EPP** (art. 5º): transição própria **só se vier lei complementar**; hoje, mesma regra.
+- **Cláusulas coletivas incompatíveis** perdem eficácia em **16/12/2026** (EC art. 3º; Portaria art. 13).
+- **Data de início:** a Portaria (art. 16) fixa **16/12/2026**, o que resolve a dúvida da imprensa sobre 15/12.
+
+**Onde a skill está desatualizada (Portaria de 23/11 tratou depois):** a skill diz que a EC não regula
+comércio aos domingos, 12x36 e turnos ininterruptos — a Portaria agora regula (arts. 5º, 7º e 8º). No
+verificador do Ponto.IA valem as regras da Portaria; a skill continua válida para o restante.
 
 **Consequências para o produto:**
 1. As regras passam a ter **data de vigência**: o motor aplica a regra do dia trabalhado (antes/depois de 16/12/2026 e de 16/12/2027). Um mesmo mês (dezembro/2026) terá dois regimes.
-2. **Verificador de adequação à EC 141** (diferencial imediato, prazo 16/12/2026): aponta funcionários com jornada contratual acima de 42h, com menos de 2 folgas na semana, com mais de 8h/dia sem norma coletiva, e escalas de domingo fora da regra.
+2. **Verificador de adequação à EC 141** (diferencial imediato, prazo 16/12/2026): aponta funcionários com jornada contratual acima de 42h, com menos de 2 folgas na semana, com mais de 8h/dia sem norma coletiva, mais de 6 dias seguidos de trabalho, alta renda e escalas de domingo fora da regra. Mesmas regras do `verificar_escala.py` da skill (semana, mês, salário-hora, prazos) + o que a Portaria acrescentou; os casos do script viram testes automáticos.
 3. **Quadro mensal da escala de domingos** em PDF (art. 5º §2º), pronto para fiscalização.
 4. Exemplos de cálculo deste documento foram refeitos para a **jornada 5x2 de 40h**, válida nas duas fases.
 
