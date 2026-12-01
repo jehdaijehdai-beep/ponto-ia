@@ -178,7 +178,7 @@ export default async function PaginaBatidas({
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-muted-foreground">Clique num horário para ver a foto da batida. Clique no nome para abrir a pasta do funcionário com o mês inteiro.</p>
+      <p className="text-xs text-muted-foreground">Clique num horário para comparar a foto da batida com a foto de cadastro e marcar como conferida ou suspeita. Clique no nome para abrir a pasta do funcionário com o mês inteiro.</p>
     </div>
   );
 }

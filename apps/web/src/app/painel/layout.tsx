@@ -17,7 +17,7 @@ export default async function LayoutPainel({ children }: { children: React.React
 
   return (
     <div className="min-h-dvh" style={estiloMarca}>
-      <header className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur print:hidden">
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6">
           <Link href="/painel" className="flex items-center gap-2 rounded font-bold text-foreground">
             <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-on-primary">

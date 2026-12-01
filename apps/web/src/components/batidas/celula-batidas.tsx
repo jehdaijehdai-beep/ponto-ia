@@ -15,6 +15,7 @@ export function CelulaBatidas({ batidas, tipo, nome, dia }: { batidas: Batida[];
             marcacaoId={b.id}
             hora={hora}
             temFoto={!!b.foto_path}
+            conferencia={b.conferencias_foto?.status ?? null}
             titulo={`${nome} — ${TIPOS[tipo].rotulo} ${hora} — ${dia}`}
             detalhes={[`NSR ${b.nsr}`, ROTULO_METODO[b.metodo_identificacao], b.dispositivos?.nome].filter(Boolean).join(" · ")}
           />

@@ -447,7 +447,10 @@ Além das tabelas da seção 7 do prompt:
 - [x] Comprovante digital pelo QR Code (empresa, CNPJ, local, nome, CPF mascarado, data, hora, NSR, hash). *Falta: PDF e envio por e-mail.*
 - [ ] App empregador: login, tela "Agora" (Realtime), push FCM **a cada batida com nome, dia, data, horário e filial (5A.4)**, atraso.
 - [x] Painel: telas Funcionários, Tablets (conectar/revogar/online) e Batidas (foto por link assinado, dia, horário, NSR, método; acesso às fotos registrado para a LGPD).
-- [ ] Painel: lista "Agora", espelho simples, marcar foto como conferida/suspeita (5A.3).
+- [x] Batidas organizadas para equipes grandes: tabela do dia (uma linha por funcionário), filtros, pasta do funcionário com o mês, foto só ao clicar.
+- [x] Foto de cadastro com termo de consentimento LGPD (imprimir, registrar aceite/recusa/revogação com histórico imutável; revogar apaga a foto).
+- [x] Quiosque mostra a foto de cadastro na confirmação; painel compara foto de cadastro × foto da batida e marca como conferida/suspeita (5A.2 parcial e 5A.3).
+- [ ] Painel: lista "Agora", espelho simples.
 - **Pronto quando:** marcação do toque à confirmação em < 5 s; push em < 10 s; nenhuma marcação pode ser alterada nem pelo `service_role` sem disparar erro.
 
 ### Etapa 2 — Motor de cálculo e espelho (5–6 semanas)
@@ -457,7 +460,7 @@ Além das tabelas da seção 7 do prompt:
 - [ ] Relatórios + exportação PDF/Excel; todas as notificações do prompt.
 
 ### Etapa 3 — Facial, offline, AFD/AEJ (6–8 semanas)
-- [ ] RIPD finalizado → facial com prova de vida no aparelho (ML Kit/MediaPipe), template criptografado, **tela de confirmação com foto de cadastro + câmera ao vivo (5A.2)**.
+- [ ] RIPD finalizado → facial com prova de vida no app Flutter (ML Kit/MediaPipe), template criptografado, usando a foto de cadastro e o consentimento já existentes (decisão de 30/11/2026: opção B).
 - [ ] Comparação facial automática que sugere batidas "nome + foto" para revisão; alerta de mesma pessoa em fotos de funcionários diferentes.
 - [ ] Offline robusto (fila SQLCipher, relógio monotônico, sincronização idempotente).
 - [ ] QR Code do crachá; múltiplas filiais; geolocalização/IP.

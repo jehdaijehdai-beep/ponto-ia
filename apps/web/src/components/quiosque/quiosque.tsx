@@ -269,38 +269,21 @@ export function Quiosque() {
 
         {tela.t === "confirmar" && (
           <Etapa titulo="Confirme sua identidade" onVoltar={() => setTela({ t: "descanso" })}>
-            <div className="flex flex-col items-center gap-8">
-              <span className="flex size-40 items-center justify-center rounded-full bg-primary text-6xl font-bold text-on-primary">
-                {tela.func.nome.charAt(0)}
-              </span>
-              <p className="text-5xl font-bold">{tela.func.nome}</p>
-              <div className="flex flex-wrap justify-center gap-6">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const r = await postJson("proxima", { funcionario: tela.func.id });
-                    if (tratar401(r)) return;
-                    setTela({
-                      t: "tipo",
-                      func: tela.func,
-                      metodo: tela.metodo,
-                      pin: tela.pin,
-                      proxima: ((r.dados.proxima as TipoMarcacao) ?? "entrada"),
-                    });
-                  }}
-                  className="flex min-h-24 min-w-72 cursor-pointer items-center justify-center gap-3 rounded-2xl bg-[#15803D] px-10 text-3xl font-bold text-white active:scale-95"
-                >
-                  <CheckCircle2 className="size-9" aria-hidden="true" /> Sou eu
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTela({ t: "descanso" })}
-                  className="flex min-h-24 min-w-72 cursor-pointer items-center justify-center gap-3 rounded-2xl bg-white px-10 text-3xl font-bold ring-2 ring-slate-300 active:scale-95"
-                >
-                  <X className="size-9" aria-hidden="true" /> Não sou eu
-                </button>
-              </div>
-            </div>
+            <TelaConfirmar
+              func={tela.func}
+              onNaoSouEu={() => setTela({ t: "descanso" })}
+              onSouEu={async () => {
+                const r = await postJson("proxima", { funcionario: tela.func.id });
+                if (tratar401(r)) return;
+                setTela({
+                  t: "tipo",
+                  func: tela.func,
+                  metodo: tela.metodo,
+                  pin: tela.pin,
+                  proxima: (r.dados.proxima as TipoMarcacao) ?? "entrada",
+                });
+              }}
+            />
           </Etapa>
         )}
 
@@ -571,6 +554,50 @@ function TelaLista({
         </div>
       )}
     </Etapa>
+  );
+}
+
+/** Mostra a foto de cadastro (se houver consentimento) para conferir quem está batendo o ponto. */
+function TelaConfirmar({ func, onSouEu, onNaoSouEu }: { func: Funcionario; onSouEu: () => void; onNaoSouEu: () => void }) {
+  const [foto, setFoto] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let ativo = true;
+    void postJson("foto-cadastro", { funcionario: func.id }).then((r) => ativo && setFoto((r.dados.url as string | null) ?? null));
+    return () => {
+      ativo = false;
+    };
+  }, [func.id]);
+
+  return (
+    <div className="flex flex-col items-center gap-8">
+      <div className="flex size-56 items-center justify-center overflow-hidden rounded-3xl bg-primary text-7xl font-bold text-on-primary shadow-md">
+        {foto ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={foto} alt={`Foto de cadastro de ${func.nome}`} className="size-full object-cover" />
+        ) : foto === undefined ? (
+          <Loader2 className="size-14 animate-spin opacity-70" aria-label="Carregando foto" />
+        ) : (
+          func.nome.charAt(0)
+        )}
+      </div>
+      <p className="text-5xl font-bold">{func.nome}</p>
+      <div className="flex flex-wrap justify-center gap-6">
+        <button
+          type="button"
+          onClick={onSouEu}
+          className="flex min-h-24 min-w-72 cursor-pointer items-center justify-center gap-3 rounded-2xl bg-[#15803D] px-10 text-3xl font-bold text-white active:scale-95"
+        >
+          <CheckCircle2 className="size-9" aria-hidden="true" /> Sou eu
+        </button>
+        <button
+          type="button"
+          onClick={onNaoSouEu}
+          className="flex min-h-24 min-w-72 cursor-pointer items-center justify-center gap-3 rounded-2xl bg-white px-10 text-3xl font-bold ring-2 ring-slate-300 active:scale-95"
+        >
+          <X className="size-9" aria-hidden="true" /> Não sou eu
+        </button>
+      </div>
+    </div>
   );
 }
 

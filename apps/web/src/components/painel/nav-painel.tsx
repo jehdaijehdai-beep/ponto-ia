@@ -18,7 +18,7 @@ type Item = { href: string; rotulo: string; icone: keyof typeof ICONES };
 export function NavPainel({ itens }: { itens: readonly Item[] }) {
   const caminho = usePathname();
   return (
-    <nav aria-label="Painel" className="mb-6 flex flex-wrap gap-2 text-sm">
+    <nav aria-label="Painel" className="mb-6 flex flex-wrap gap-2 text-sm print:hidden">
       {itens.map(({ href, rotulo, icone }) => {
         const Icone = ICONES[icone];
         const ativo = href === "/painel" ? caminho === href : caminho.startsWith(href);

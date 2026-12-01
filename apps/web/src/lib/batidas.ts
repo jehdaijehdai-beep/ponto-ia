@@ -12,6 +12,7 @@ export type Batida = {
   foto_path: string | null;
   funcionario_id: string;
   dispositivos: { nome: string } | null;
+  conferencias_foto: { status: "conferida" | "suspeita" } | null;
 };
 
 export const ROTULO_METODO: Record<Batida["metodo_identificacao"], string> = {
@@ -55,7 +56,7 @@ export async function buscarBatidas(
 ): Promise<Batida[]> {
   let consulta = supabase
     .from("marcacoes")
-    .select("id, nsr, tipo, data_hora, fuso, metodo_identificacao, foto_path, funcionario_id, dispositivos(nome)")
+    .select("id, nsr, tipo, data_hora, fuso, metodo_identificacao, foto_path, funcionario_id, dispositivos(nome), conferencias_foto(status)")
     .eq("empresa_id", empresaId)
     .gte("data_hora", new Date(`${de}T00:00:00-02:00`).toISOString())
     .lte("data_hora", new Date(`${ate}T23:59:59-05:00`).toISOString())

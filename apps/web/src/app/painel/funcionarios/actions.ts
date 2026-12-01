@@ -1,9 +1,11 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { exigirPerfil } from "@/lib/auth/dal";
+import { detectarTipoImagem } from "@/lib/imagem";
 
 export type EstadoFuncionario = { erro?: string; sucesso?: string; pin?: string; nome?: string };
 
@@ -99,4 +101,58 @@ export async function editarFuncionario(_anterior: EstadoFuncionario, formData: 
   if (error) return { erro: mensagemDoBanco(error, "Não foi possível salvar.") };
   revalidatePath("/painel/funcionarios");
   redirect("/painel/funcionarios");
+}
+
+// ---------------------------------------------------------------------------
+// Consentimento LGPD e foto de cadastro
+// ---------------------------------------------------------------------------
+
+export async function registrarConsentimento(funcionarioId: string, forma: "termo_assinado" | "recusa" | "revogacao"): Promise<EstadoFuncionario> {
+  const { supabase } = await exigirPerfil([...PODE_CADASTRAR]);
+  if (!z.uuid().safeParse(funcionarioId).success) return { erro: "Funcionário inválido." };
+  if (!["termo_assinado", "recusa", "revogacao"].includes(forma)) return { erro: "Opção inválida." };
+
+  const { data: fotoAntiga, error } = await supabase.rpc("registrar_consentimento", { p_funcionario: funcionarioId, p_forma: forma });
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível registrar.") };
+  // Sem consentimento, a foto de cadastro é apagada do armazenamento.
+  if (typeof fotoAntiga === "string" && fotoAntiga) await supabase.storage.from("fotos-cadastro").remove([fotoAntiga]);
+
+  revalidatePath(`/painel/funcionarios/${funcionarioId}`);
+  return {
+    sucesso:
+      forma === "termo_assinado"
+        ? "Consentimento registrado. Agora você pode cadastrar a foto."
+        : forma === "recusa"
+          ? "Recusa registrada. O funcionário continua usando PIN ou nome."
+          : "Consentimento revogado e foto de cadastro apagada.",
+  };
+}
+
+export async function enviarFotoCadastro(_anterior: EstadoFuncionario, formData: FormData): Promise<EstadoFuncionario> {
+  const { supabase, empresa } = await exigirPerfil([...PODE_CADASTRAR]);
+  const id = z.uuid().safeParse(formData.get("funcionario"));
+  if (!id.success) return { erro: "Funcionário inválido." };
+
+  const arquivo = formData.get("foto");
+  if (!arquivo || typeof arquivo === "string" || arquivo.size === 0) return { erro: "Escolha ou tire uma foto." };
+  if (arquivo.size > 600 * 1024) return { erro: "Foto muito grande." };
+  const bytes = new Uint8Array(await arquivo.arrayBuffer());
+  const tipo = detectarTipoImagem(bytes);
+  if (!tipo || tipo.ext === "png") return { erro: "Formato não aceito. Use JPG ou WEBP." };
+
+  const caminho = `${empresa.empresa_id}/${id.data}/${randomUUID()}.${tipo.ext}`;
+  const { error: erroEnvio } = await supabase.storage
+    .from("fotos-cadastro")
+    .upload(caminho, bytes, { contentType: tipo.contentType, upsert: false });
+  if (erroEnvio) return { erro: "Não foi possível enviar a foto. Confira se o consentimento foi registrado." };
+
+  const { data: antiga, error } = await supabase.rpc("definir_foto_cadastro", { p_funcionario: id.data, p_path: caminho });
+  if (error) {
+    await supabase.storage.from("fotos-cadastro").remove([caminho]);
+    return { erro: mensagemDoBanco(error, "Não foi possível salvar a foto.") };
+  }
+  if (typeof antiga === "string" && antiga) await supabase.storage.from("fotos-cadastro").remove([antiga]);
+
+  revalidatePath(`/painel/funcionarios/${id.data}`);
+  return { sucesso: "Foto de cadastro salva." };
 }
