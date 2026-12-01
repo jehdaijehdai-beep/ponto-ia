@@ -1,0 +1,91 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { exigirPerfil, PODE_GERENCIAR } from "@/lib/auth/dal";
+import { FUSOS, UFS } from "@/lib/filiais";
+
+export type EstadoFilial = { erro?: string; sucesso?: string };
+
+const texto = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((v) => v || undefined);
+
+const esquema = z.object({
+  nome: z.string().trim().min(2, "Informe o nome da filial.").max(120),
+  cnpj: z
+    .string()
+    .trim()
+    .transform((v) => v.toUpperCase().replace(/[^0-9A-Z]/g, ""))
+    .refine((v) => v === "" || v.length === 14, "CNPJ deve ter 14 caracteres.")
+    .transform((v) => v || null),
+  fuso: z.string().refine((v) => FUSOS.some((f) => f.valor === v), "Escolha o fuso horário."),
+  cep: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/\D/g, ""))
+    .refine((v) => v === "" || v.length === 8, "CEP deve ter 8 números.")
+    .transform((v) => v || undefined),
+  logradouro: texto(120),
+  numero: texto(20),
+  complemento: texto(60),
+  bairro: texto(80),
+  cidade: texto(80),
+  uf: z
+    .string()
+    .trim()
+    .transform((v) => v || undefined)
+    .refine((v) => !v || (UFS as readonly string[]).includes(v), "Estado inválido."),
+});
+
+function mensagemDoBanco(e: { code?: string; message: string } | null, padrao: string) {
+  if (e?.code === "23514" && /cnpj/i.test(e.message)) return "CNPJ inválido. Confira os números.";
+  if (e?.code === "23514") return "Algum dado está fora do formato aceito.";
+  if (e?.code === "42501") return "Você não tem permissão para esta ação.";
+  return padrao;
+}
+
+function montar(d: z.infer<typeof esquema>) {
+  const endereco = Object.fromEntries(
+    Object.entries({ cep: d.cep, logradouro: d.logradouro, numero: d.numero, complemento: d.complemento, bairro: d.bairro, cidade: d.cidade, uf: d.uf }).filter(([, v]) => v),
+  );
+  return { nome: d.nome, cnpj: d.cnpj, fuso: d.fuso, endereco };
+}
+
+export async function criarFilial(_anterior: EstadoFilial, formData: FormData): Promise<EstadoFilial> {
+  const { supabase, empresa } = await exigirPerfil(PODE_GERENCIAR);
+  const dados = esquema.safeParse(Object.fromEntries(formData));
+  if (!dados.success) return { erro: dados.error.issues[0]?.message ?? "Dados inválidos." };
+
+  // O banco (RLS) confere: só dono/admin com 2FA da própria empresa.
+  const { error } = await supabase.from("filiais").insert({ empresa_id: empresa.empresa_id, ...montar(dados.data) });
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível cadastrar a filial.") };
+
+  revalidatePath("/painel/filiais");
+  return { sucesso: `Filial "${dados.data.nome}" cadastrada.` };
+}
+
+export async function editarFilial(_anterior: EstadoFilial, formData: FormData): Promise<EstadoFilial> {
+  const { supabase, empresa } = await exigirPerfil(PODE_GERENCIAR);
+  const id = z.uuid().safeParse(formData.get("id"));
+  const dados = esquema.safeParse(Object.fromEntries(formData));
+  if (!id.success) return { erro: "Filial inválida." };
+  if (!dados.success) return { erro: dados.error.issues[0]?.message ?? "Dados inválidos." };
+  const ativo = formData.get("ativo") === "sim";
+
+  const { data, error } = await supabase
+    .from("filiais")
+    .update({ ...montar(dados.data), ativo })
+    .eq("id", id.data)
+    .eq("empresa_id", empresa.empresa_id)
+    .select("id");
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível salvar.") };
+  if (!data?.length) return { erro: "Filial não encontrada." };
+
+  revalidatePath("/painel/filiais");
+  redirect("/painel/filiais");
+}

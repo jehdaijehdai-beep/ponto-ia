@@ -70,6 +70,7 @@ export default async function LayoutPainel({ children }: { children: React.React
             { href: "/painel/tablets", rotulo: "Tablets", icone: "tablets" },
             ...(PODE_GERENCIAR.includes(empresa.perfil)
               ? ([
+                  { href: "/painel/filiais", rotulo: "Filiais", icone: "filiais" },
                   { href: "/painel/equipe", rotulo: "Equipe", icone: "equipe" },
                   { href: "/painel/aparencia", rotulo: "Aparência do login", icone: "aparencia" },
                 ] as const)

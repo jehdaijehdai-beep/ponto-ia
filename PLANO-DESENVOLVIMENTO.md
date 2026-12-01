@@ -438,7 +438,8 @@ Além das tabelas da seção 7 do prompt:
 ### Etapa 1 — MVP (5–6 semanas) ⭐ em andamento
 > Progresso em 30/11/2026: **ponto do funcionário funcionando de ponta a ponta** no quiosque web (91 testes de banco + teste no navegador com câmera).
 
-- [x] Cadastro de funcionários (CPF/PIS criptografados com chave no Vault, CPF mascarado no painel, PIN de 6 dígitos gerado pelo sistema). *Falta: cadastro de filiais pelo painel, escalas.*
+- [x] Cadastro de funcionários (CPF/PIS criptografados com chave no Vault, CPF mascarado no painel, PIN de 6 dígitos gerado pelo sistema). *Falta: escalas.*
+- [x] Tela Filiais: cadastrar, editar e desativar (nome, CNPJ opcional, endereço, fuso sugerido pelo estado), com contagem de funcionários e tablets.
 - [x] Tabela `marcacoes` imutável + NSR sequencial por empresa + hash encadeado + verificação da cadeia + testes (inclusive detecção de adulteração forçada).
 - [x] API do quiosque (pareamento, contexto/heartbeat, PIN, lista, registro) — feita como rotas do servidor Next.js chamando funções do banco; o app Flutter usará a mesma API.
 - [ ] App quiosque Flutter: pareamento, descanso, PIN no teclado na tela, **registro pelo nome com câmera automática (5A.3)**, 4 marcações, selfie, sucesso com QR do comprovante, modo quiosque.
