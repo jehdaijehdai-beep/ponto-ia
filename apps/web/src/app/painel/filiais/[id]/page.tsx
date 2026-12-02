@@ -3,8 +3,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FormFilial } from "@/components/filiais/form-filial";
+import { FormHorarioFilial } from "@/components/filiais/form-horario";
 import { exigirPerfil, PODE_GERENCIAR } from "@/lib/auth/dal";
 import type { Endereco } from "@/lib/filiais";
+import type { HorarioFuncionamento } from "@/lib/jornada/calendario";
 
 export const metadata: Metadata = { title: "Editar filial" };
 
@@ -14,7 +16,7 @@ export default async function PaginaEditarFilial({ params }: { params: Promise<{
   const { supabase, empresa } = await exigirPerfil(PODE_GERENCIAR);
 
   const [{ data: f }, { count }] = await Promise.all([
-    supabase.from("filiais").select("id, nome, cnpj, fuso, endereco, ativo").eq("id", id).eq("empresa_id", empresa.empresa_id).maybeSingle(),
+    supabase.from("filiais").select("id, nome, cnpj, fuso, endereco, ativo, horario_funcionamento").eq("id", id).eq("empresa_id", empresa.empresa_id).maybeSingle(),
     supabase.from("funcionarios").select("id", { count: "exact", head: true }).eq("filial_id", id).eq("ativo", true),
   ]);
   if (!f) notFound();
@@ -28,6 +30,13 @@ export default async function PaginaEditarFilial({ params }: { params: Promise<{
       <div className="rounded-xl border border-border bg-card p-5">
         <FormFilial filial={{ ...f, endereco: f.endereco as Endereco }} funcionariosAtivos={count ?? 0} />
       </div>
+      <section aria-labelledby="t-horario" className="mt-6 rounded-xl border border-border bg-card p-5">
+        <h2 id="t-horario" className="text-lg font-semibold">
+          Horário de funcionamento
+        </h2>
+        <p className="mb-4 text-sm text-muted-foreground">Batidas fora deste horário aparecem como alerta na pasta do funcionário.</p>
+        <FormHorarioFilial filialId={f.id} inicial={f.horario_funcionamento as HorarioFuncionamento} />
+      </section>
     </div>
   );
 }

@@ -460,7 +460,7 @@ Além das tabelas da seção 7 do prompt:
 ### Fase 1 dos diferenciais (Módulo A) ⭐ em andamento
 - [x] **Parte 1 (01/12/2026):** motor de regras da EC 141/2026 (44h → 42h em 16/12/2026 → 40h em 16/12/2027, 2 folgas, divisores 220/210/200), verificador de adequação testado contra o script da skill `escala-5x2-ec141` (21 testes de gabarito), jornada do funcionário com vigência e histórico imutável, regras da empresa (banco de horas padrão), tela **Adequação EC 141**.
 - [x] Parte 2: apuração diária (previsto × trabalhado, extras, atrasos, faltas, alertas da CLT) na pasta do funcionário, com resumo do mês e coluna de saldo.
-- [ ] Parte 3: atestados/abonos (tratamentos), feriados e horário de funcionamento da filial.
+- [x] Parte 3 (02/12/2026): atestados, declarações, abonos e licenças (anexo privado com acesso registrado, aprovação pelo RH/dono, histórico imutável), feriados nacionais 2026–2035 + estaduais/municipais por empresa ou filial (adoção de ponto facultativo), horário de funcionamento da filial com alertas na pasta do funcionário.
 - [ ] Parte 4: apuração automática diária (pg_cron) e base do banco de horas.
 
 ### Etapa 2 — Motor de cálculo e espelho (5–6 semanas)

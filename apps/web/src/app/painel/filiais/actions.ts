@@ -89,3 +89,29 @@ export async function editarFilial(_anterior: EstadoFilial, formData: FormData):
   revalidatePath("/painel/filiais");
   redirect("/painel/filiais");
 }
+
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const esquemaHorario = z.object({
+  filial: z.uuid(),
+  horario: z
+    .array(z.object({ abre: hhmm, fecha: hhmm }).refine((d) => d.abre !== d.fecha, "Abertura e fechamento iguais.").nullable())
+    .length(7)
+    .nullable(),
+});
+
+/** Horário de funcionamento (seg..dom). Usado para alertar batidas fora do horário e, depois, na escala de folgas. */
+export async function salvarHorarioFilial(filial: string, horario: unknown): Promise<EstadoFilial> {
+  const { supabase, empresa } = await exigirPerfil(PODE_GERENCIAR);
+  const v = esquemaHorario.safeParse({ filial, horario });
+  if (!v.success) return { erro: "Confira os horários: preencha abertura e fechamento de cada dia aberto." };
+  const { data, error } = await supabase
+    .from("filiais")
+    .update({ horario_funcionamento: v.data.horario })
+    .eq("id", v.data.filial)
+    .eq("empresa_id", empresa.empresa_id)
+    .select("id");
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível salvar o horário.") };
+  if (!data?.length) return { erro: "Filial não encontrada." };
+  revalidatePath(`/painel/filiais/${v.data.filial}`);
+  return { sucesso: "Horário de funcionamento salvo." };
+}

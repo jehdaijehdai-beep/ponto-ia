@@ -1,5 +1,6 @@
 import "server-only";
 import type { Sessao } from "@/lib/auth/dal";
+import type { FeriadoRegistro, TratamentoRegistro } from "./calendario";
 import type { JornadaRegistro } from "./jornada";
 
 export type RegrasEmpresa = {
@@ -45,4 +46,32 @@ export async function carregarJornadas(supabase: Sessao["supabase"], empresaId: 
   if (funcionarioId) q = q.eq("funcionario_id", funcionarioId);
   const { data } = await q;
   return (data ?? []) as JornadaRegistro[];
+}
+
+/** Feriados no período (nacionais + da empresa, já filtrados pelo RLS). */
+export async function carregarFeriados(supabase: Sessao["supabase"], de: string, ate: string): Promise<FeriadoRegistro[]> {
+  const { data } = await supabase
+    .from("feriados")
+    .select("id, data, descricao, tipo, empresa_id, filial_id")
+    .gte("data", de)
+    .lte("data", ate)
+    .order("data");
+  return (data ?? []) as (FeriadoRegistro & { id: string })[];
+}
+
+/** Atestados/abonos que tocam o período, com a situação atual. */
+export async function carregarTratamentos(
+  supabase: Sessao["supabase"],
+  empresaId: string,
+  filtro: { funcionarioId?: string; de: string; ate: string },
+): Promise<TratamentoRegistro[]> {
+  let q = supabase
+    .from("tratamentos_situacao")
+    .select("id, funcionario_id, tipo, data_inicio, data_fim, dia_inteiro, minutos, status")
+    .eq("empresa_id", empresaId)
+    .lte("data_inicio", filtro.ate)
+    .gte("data_fim", filtro.de);
+  if (filtro.funcionarioId) q = q.eq("funcionario_id", filtro.funcionarioId);
+  const { data } = await q;
+  return (data ?? []) as TratamentoRegistro[];
 }

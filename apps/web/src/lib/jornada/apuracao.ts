@@ -153,10 +153,11 @@ export function apurarDia(o: OpcoesApuracao): ApuracaoDia {
     r.atrasoMin = Math.max(0, marc[0].minutos - esperados[0]);
   }
 
-  // Abono parcial (ex.: consulta médica de 2h) cobre horas devidas
-  if (saldo < 0 && o.tratamento && !o.tratamento.diaInteiro && o.tratamento.minutos) {
-    r.abonadoMin = Math.min(o.tratamento.minutos, -saldo);
+  // Atestado/abono cobre as horas devidas: dia inteiro cobre tudo; parcial (ex.: consulta de 2h) até o limite.
+  if (saldo < 0 && o.tratamento && (o.tratamento.diaInteiro || o.tratamento.minutos)) {
+    r.abonadoMin = o.tratamento.diaInteiro ? -saldo : Math.min(o.tratamento.minutos ?? 0, -saldo);
     saldo += r.abonadoMin;
+    r.atrasoMin = Math.max(0, r.atrasoMin - r.abonadoMin); // atraso justificado não conta como atraso
   }
 
   r.saldoMin = saldo;

@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, FolderOpen } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, FilePlus2, FolderOpen } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -7,9 +7,10 @@ import { ORDEM_TIPOS, TIPOS } from "@/components/quiosque/tipos";
 import { exigirPainel } from "@/lib/auth/dal";
 import { buscarBatidas, diaNoFuso, formatarDia, MES_REGEX, porTipo, type Batida } from "@/lib/batidas";
 import { apurarDia, totalizar, type ApuracaoDia } from "@/lib/jornada/apuracao";
+import { alertasFuncionamento, feriadosDaFilial, tratamentoDoDia, type HorarioFuncionamento } from "@/lib/jornada/calendario";
 import { jornadaVigente } from "@/lib/jornada/jornada";
 import { formatarMinutos } from "@/lib/jornada/regras";
-import { carregarJornadas, carregarRegras } from "@/lib/jornada/servidor";
+import { carregarFeriados, carregarJornadas, carregarRegras, carregarTratamentos } from "@/lib/jornada/servidor";
 
 export const metadata: Metadata = { title: "Pasta do funcionário" };
 
@@ -21,14 +22,16 @@ function minutosLocais(dataHora: string, fuso: string) {
   return Number(p.find((x) => x.type === "hour")!.value) * 60 + Number(p.find((x) => x.type === "minute")!.value);
 }
 
-function CelulaSaldo({ a }: { a: ApuracaoDia | null }) {
+function CelulaSaldo({ a, feriado, tratamento }: { a: ApuracaoDia | null; feriado?: string; tratamento?: string }) {
   if (!a) return <span className="text-muted-foreground">—</span>;
+  if (feriado && a.trabalhadoMin === 0 && a.situacao !== "em_andamento") return <span className="rounded bg-violet-50 px-1.5 py-0.5 font-semibold text-violet-800">feriado</span>;
   if (a.situacao === "em_andamento") return <span className="text-muted-foreground">em curso</span>;
   if (a.situacao === "incompleto") return <span className="font-semibold text-orange-800">incompleto</span>;
   if (a.falta === "injustificada") return <span className="rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-800">Falta</span>;
-  if (a.falta === "justificada") return <span className="rounded bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-800">Abonada</span>;
+  if (a.falta === "justificada")
+    return <span className="rounded bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-800">{tratamento?.startsWith("Atestado") ? "Atestado" : "Abonada"}</span>;
   if (a.situacao === "repouso" && a.trabalhadoMin === 0) return <span className="text-muted-foreground">folga</span>;
-  if (a.saldoMin === 0) return <span className="text-muted-foreground">0</span>;
+  if (a.saldoMin === 0) return <span className="text-muted-foreground">{a.abonadoMin ? "0 · abono" : "0"}</span>;
   return (
     <span className={`font-semibold tabular-nums ${a.saldoMin > 0 ? "text-green-800" : "text-red-800"}`}>
       {a.saldoMin > 0 ? "+" : ""}
@@ -61,20 +64,23 @@ export default async function PastaFuncionario({
 
   const { data: f } = await supabase
     .from("funcionarios")
-    .select("id, nome, cargo, departamento, filial_id, ativo, filiais(nome)")
+    .select("id, nome, cargo, departamento, filial_id, ativo, filiais(nome, horario_funcionamento)")
     .eq("id", id)
     .eq("empresa_id", empresa.empresa_id)
-    .maybeSingle<{ id: string; nome: string; cargo: string | null; departamento: string | null; filial_id: string; ativo: boolean; filiais: { nome: string } | null }>();
+    .maybeSingle<{ id: string; nome: string; cargo: string | null; departamento: string | null; filial_id: string; ativo: boolean; filiais: { nome: string; horario_funcionamento: HorarioFuncionamento } | null }>();
   if (!f) notFound();
 
   const primeiro = `${mes}-01`;
   const ultimoDoMes = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).toISOString().slice(0, 10);
   const ultimo = ultimoDoMes > hoje ? hoje : ultimoDoMes;
-  const [batidas, jornadas, regras] = await Promise.all([
+  const [batidas, jornadas, regras, listaFeriados, tratamentos] = await Promise.all([
     buscarBatidas(supabase, empresa.empresa_id, { de: primeiro, ate: ultimo, funcionarioId: f.id }),
     carregarJornadas(supabase, empresa.empresa_id, f.id),
     carregarRegras(supabase, empresa.empresa_id),
+    carregarFeriados(supabase, primeiro, ultimoDoMes),
+    carregarTratamentos(supabase, empresa.empresa_id, { funcionarioId: f.id, de: primeiro, ate: ultimoDoMes }),
   ]);
+  const feriados = feriadosDaFilial(listaFeriados, f.filial_id);
 
   const porDia = new Map<string, Batida[]>();
   for (const b of batidas) {
@@ -84,9 +90,12 @@ export default async function PastaFuncionario({
   const dias: string[] = [];
   for (let d = ultimo; d >= primeiro; d = new Date(new Date(`${d}T12:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10)) dias.push(d);
 
-  // Apuração de cada dia com a jornada vigente naquele dia.
+  // Apuração de cada dia com a jornada vigente, feriados e atestados/abonos aprovados.
   const apuracoes = new Map<string, ApuracaoDia | null>();
+  const tratamentosDia = new Map<string, string>();
   for (const d of dias) {
+    const tr = tratamentoDoDia(tratamentos, d);
+    if (tr) tratamentosDia.set(d, tr.rotulo + (tr.diaInteiro ? "" : ` (${formatarMinutos(tr.minutos ?? 0)})`));
     const j = jornadaVigente(jornadas, d);
     if (!j) {
       apuracoes.set(d, null);
@@ -94,21 +103,27 @@ export default async function PastaFuncionario({
     }
     const indice = (new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7; // seg = 0
     const marcacoes = (porDia.get(d) ?? []).map((b) => ({ tipo: b.tipo, minutos: minutosLocais(b.data_hora, b.fuso) }));
-    apuracoes.set(
-      d,
-      apurarDia({
-        jornadaDia: j.dias[indice],
-        marcacoes,
-        momento: d === hoje ? "hoje" : "passado",
-        toleranciaMarcacaoMin: regras.tolerancia_marcacao_min,
-        toleranciaDiaMin: regras.tolerancia_dia_min,
-      }),
-    );
+    const a = apurarDia({
+      jornadaDia: j.dias[indice],
+      marcacoes,
+      ehFeriado: feriados.has(d),
+      tratamento: tr,
+      momento: d === hoje ? "hoje" : "passado",
+      toleranciaMarcacaoMin: regras.tolerancia_marcacao_min,
+      toleranciaDiaMin: regras.tolerancia_dia_min,
+    });
+    a.alertas.push(...alertasFuncionamento(f.filiais?.horario_funcionamento ?? null, indice, marcacoes.map((m) => m.minutos)));
+    apuracoes.set(d, a);
   }
   const apuradas = [...apuracoes.values()].filter((a): a is ApuracaoDia => !!a);
   const totais = totalizar(apuradas);
   const alertasMes = dias.flatMap((d) => (apuracoes.get(d)?.alertas ?? []).map((texto) => ({ d, texto }))).reverse();
   const semJornada = jornadas.length === 0;
+  // Feriados e atestados/abonos do mês, para a lista abaixo da tabela.
+  const ocorrencias = [
+    ...[...feriados].filter(([d]) => d >= primeiro && d <= ultimoDoMes).map(([d, texto]) => ({ d, texto: `Feriado: ${texto}` })),
+    ...[...tratamentosDia].map(([d, texto]) => ({ d, texto })),
+  ].sort((x, y) => x.d.localeCompare(y.d));
 
   const nomeMes = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${primeiro}T12:00:00Z`));
 
@@ -130,7 +145,13 @@ export default async function PastaFuncionario({
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`/painel/atestados?funcionario=${f.id}`}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-semibold hover:bg-muted"
+          >
+            <FilePlus2 className="size-4" aria-hidden="true" /> Atestado ou abono
+          </Link>
           <Link href={`?mes=${mesVizinho(mes, -1)}`} aria-label="Mês anterior" className="flex size-11 items-center justify-center rounded-lg border border-border bg-card hover:bg-muted">
             <ChevronLeft className="size-5" aria-hidden="true" />
           </Link>
@@ -173,7 +194,7 @@ export default async function PastaFuncionario({
             titulo="Faltas e atrasos"
             valor={`${totais.faltasInjustificadas} · ${totais.atrasos}`}
             cor={totais.faltasInjustificadas ? "text-red-800" : ""}
-            nota={`faltas sem justificativa · atrasos (${formatarMinutos(totais.atrasoMin)})`}
+            nota={`faltas sem justificativa · atrasos (${formatarMinutos(totais.atrasoMin)})${totais.faltasJustificadas ? ` · ${totais.faltasJustificadas} abonada(s)` : ""}`}
           />
         </section>
       )}
@@ -217,7 +238,7 @@ export default async function PastaFuncionario({
                     </td>
                   ))}
                   <td className="px-1 py-2 text-right align-top whitespace-nowrap sm:px-3">
-                    <CelulaSaldo a={apuracoes.get(d) ?? null} />
+                    <CelulaSaldo a={apuracoes.get(d) ?? null} feriado={feriados.get(d)} tratamento={tratamentosDia.get(d)} />
                     {(apuracoes.get(d)?.alertas.length ?? 0) > 0 && (
                       <AlertTriangle className="ml-1 inline size-3.5 text-orange-700" aria-label="Há alertas neste dia (veja abaixo)" />
                     )}
@@ -228,6 +249,22 @@ export default async function PastaFuncionario({
           </tbody>
         </table>
       </div>
+
+      {ocorrencias.length > 0 && (
+        <section aria-labelledby="t-ocorrencias" className="rounded-xl border border-border bg-card p-4">
+          <h2 id="t-ocorrencias" className="mb-2 flex items-center gap-2 font-semibold">
+            <CalendarDays className="size-4 text-primary" aria-hidden="true" /> Feriados, atestados e abonos
+          </h2>
+          <ul className="space-y-1.5 text-sm">
+            {ocorrencias.map(({ d, texto }, i) => (
+              <li key={i} className="flex gap-2">
+                <span className="w-12 shrink-0 font-semibold tabular-nums">{formatarDia(d, { day: "2-digit", month: "2-digit" })}</span>
+                <span className="text-muted-foreground">{texto}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {alertasMes.length > 0 && (
         <section aria-labelledby="t-alertas" className="rounded-xl border border-border bg-card p-4">
@@ -245,7 +282,7 @@ export default async function PastaFuncionario({
         </section>
       )}
       <p className="text-xs text-muted-foreground">
-        Cálculo com tolerância de {regras.tolerancia_marcacao_min} min por batida e {regras.tolerancia_dia_min} min por dia (CLT art. 58 §1º). Atestados, feriados e banco de horas entram nas próximas etapas.
+        Cálculo com tolerância de {regras.tolerancia_marcacao_min} min por batida e {regras.tolerancia_dia_min} min por dia (CLT art. 58 §1º). Contam só atestados e abonos aprovados. O banco de horas acumulado entra na próxima etapa.
       </p>
     </div>
   );
