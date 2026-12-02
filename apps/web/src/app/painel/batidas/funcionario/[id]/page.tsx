@@ -1,7 +1,8 @@
-import { AlertTriangle, ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, FilePlus2, FolderOpen } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, FilePlus2, FolderOpen, PiggyBank } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BotaoRecalcular } from "@/components/banco-horas/botao-recalcular";
 import { CelulaBatidas } from "@/components/batidas/celula-batidas";
 import { ORDEM_TIPOS, TIPOS } from "@/components/quiosque/tipos";
 import { exigirPainel } from "@/lib/auth/dal";
@@ -10,7 +11,7 @@ import { apurarDia, totalizar, type ApuracaoDia } from "@/lib/jornada/apuracao";
 import { alertasFuncionamento, feriadosDaFilial, tratamentoDoDia, type HorarioFuncionamento } from "@/lib/jornada/calendario";
 import { jornadaVigente } from "@/lib/jornada/jornada";
 import { formatarMinutos } from "@/lib/jornada/regras";
-import { carregarFeriados, carregarJornadas, carregarRegras, carregarTratamentos } from "@/lib/jornada/servidor";
+import { carregarExtrato, carregarFeriados, carregarJornadas, carregarRegras, carregarSaldos, carregarTratamentos } from "@/lib/jornada/servidor";
 
 export const metadata: Metadata = { title: "Pasta do funcionário" };
 
@@ -39,6 +40,16 @@ function CelulaSaldo({ a, feriado, tratamento }: { a: ApuracaoDia | null; feriad
     </span>
   );
 }
+
+const ROTULO_LANCAMENTO: Record<string, string> = {
+  credito: "Crédito",
+  debito: "Débito",
+  recalculo: "Recálculo",
+  ajuste: "Ajuste",
+  compensacao: "Compensação",
+  pagamento: "Pagamento",
+  vencimento: "Vencimento",
+};
 
 function mesVizinho(mes: string, n: number) {
   const [a, m] = mes.split("-").map(Number);
@@ -73,13 +84,17 @@ export default async function PastaFuncionario({
   const primeiro = `${mes}-01`;
   const ultimoDoMes = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).toISOString().slice(0, 10);
   const ultimo = ultimoDoMes > hoje ? hoje : ultimoDoMes;
-  const [batidas, jornadas, regras, listaFeriados, tratamentos] = await Promise.all([
+  const [batidas, jornadas, regras, listaFeriados, tratamentos, saldos, extrato] = await Promise.all([
     buscarBatidas(supabase, empresa.empresa_id, { de: primeiro, ate: ultimo, funcionarioId: f.id }),
     carregarJornadas(supabase, empresa.empresa_id, f.id),
     carregarRegras(supabase, empresa.empresa_id),
     carregarFeriados(supabase, primeiro, ultimoDoMes),
     carregarTratamentos(supabase, empresa.empresa_id, { funcionarioId: f.id, de: primeiro, ate: ultimoDoMes }),
+    carregarSaldos(supabase, empresa.empresa_id, f.id),
+    carregarExtrato(supabase, f.id, primeiro, ultimoDoMes),
   ]);
+  const saldo = saldos[0] ?? { saldo_antigo_min: 0, saldo_novo_min: 0, saldo_total_min: 0, atualizado_em: null };
+  const gere = ["dono", "admin", "rh"].includes(empresa.perfil);
   const feriados = feriadosDaFilial(listaFeriados, f.filial_id);
 
   const porDia = new Map<string, Batida[]>();
@@ -266,6 +281,59 @@ export default async function PastaFuncionario({
         </section>
       )}
 
+      {!semJornada && regras.destino_saldo !== "pagar" && (
+        <section aria-labelledby="t-banco" className="rounded-xl border border-border bg-card p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 id="t-banco" className="flex items-center gap-2 font-semibold">
+              <PiggyBank className="size-4 text-primary" aria-hidden="true" /> Banco de horas acumulado
+            </h2>
+            {gere && <BotaoRecalcular funcionario={f.id} mes={mes} />}
+          </div>
+          <dl className="grid grid-cols-3 gap-2 text-center">
+            {(
+              [
+                ["Até 15/12/2026", saldo.saldo_antigo_min],
+                ["A partir de 16/12/2026", saldo.saldo_novo_min],
+                ["Total", saldo.saldo_total_min],
+              ] as const
+            ).map(([rotulo, v]) => (
+              <div key={rotulo} className="rounded-lg bg-muted/50 px-2 py-2">
+                <dt className="text-xs leading-tight text-muted-foreground">{rotulo}</dt>
+                <dd className={`text-lg font-bold tabular-nums ${v > 0 ? "text-green-800" : v < 0 ? "text-red-800" : ""}`}>
+                  {v > 0 ? "+" : ""}
+                  {formatarMinutos(v)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <details className="mt-3">
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">Extrato do mês ({extrato.length} lançamento(s))</summary>
+            {extrato.length ? (
+              <ul className="divide-y divide-border text-sm">
+                {extrato.map((l) => (
+                  <li key={l.id} className="flex items-start gap-2 py-2">
+                    <span className="w-12 shrink-0 font-semibold tabular-nums">{formatarDia(l.data, { day: "2-digit", month: "2-digit" })}</span>
+                    <span className="min-w-0 flex-1 text-muted-foreground">
+                      {ROTULO_LANCAMENTO[l.tipo] ?? l.tipo}
+                      {l.motivo ? ` · ${l.motivo}` : ""}
+                    </span>
+                    <span className={`shrink-0 font-semibold tabular-nums ${l.minutos > 0 ? "text-green-800" : "text-red-800"}`}>
+                      {l.minutos > 0 ? "+" : ""}
+                      {formatarMinutos(l.minutos)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="py-2 text-sm text-muted-foreground">Nenhum lançamento neste mês ainda.</p>
+            )}
+          </details>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Calculado automaticamente toda madrugada (dias encerrados). Atestado, feriado ou jornada alterados recalculam na hora. O saldo de antes de 16/12/2026 fica separado (Portaria MTE 2.041/2026).
+          </p>
+        </section>
+      )}
+
       {alertasMes.length > 0 && (
         <section aria-labelledby="t-alertas" className="rounded-xl border border-border bg-card p-4">
           <h2 id="t-alertas" className="mb-2 flex items-center gap-2 font-semibold">
@@ -282,7 +350,7 @@ export default async function PastaFuncionario({
         </section>
       )}
       <p className="text-xs text-muted-foreground">
-        Cálculo com tolerância de {regras.tolerancia_marcacao_min} min por batida e {regras.tolerancia_dia_min} min por dia (CLT art. 58 §1º). Contam só atestados e abonos aprovados. O banco de horas acumulado entra na próxima etapa.
+        Cálculo com tolerância de {regras.tolerancia_marcacao_min} min por batida e {regras.tolerancia_dia_min} min por dia (CLT art. 58 §1º). Contam só atestados e abonos aprovados.
       </p>
     </div>
   );

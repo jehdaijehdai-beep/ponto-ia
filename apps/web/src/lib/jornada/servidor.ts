@@ -75,3 +75,27 @@ export async function carregarTratamentos(
   const { data } = await q;
   return (data ?? []) as TratamentoRegistro[];
 }
+
+export type SaldoBanco = { funcionario_id: string; saldo_antigo_min: number; saldo_novo_min: number; saldo_total_min: number; atualizado_em: string | null };
+export type LancamentoBanco = { id: number; data: string; minutos: number; tipo: string; origem: string; regime: string; vence_em: string | null; motivo: string | null; criado_em: string };
+
+/** Saldo acumulado do banco de horas (um funcionário ou a empresa toda). */
+export async function carregarSaldos(supabase: Sessao["supabase"], empresaId: string, funcionarioId?: string): Promise<SaldoBanco[]> {
+  let q = supabase.from("banco_horas_saldos").select("funcionario_id, saldo_antigo_min, saldo_novo_min, saldo_total_min, atualizado_em").eq("empresa_id", empresaId);
+  if (funcionarioId) q = q.eq("funcionario_id", funcionarioId);
+  const { data } = await q;
+  return (data ?? []) as SaldoBanco[];
+}
+
+/** Extrato do banco de horas no período (somente leitura; o banco só aceita inserção). */
+export async function carregarExtrato(supabase: Sessao["supabase"], funcionarioId: string, de: string, ate: string): Promise<LancamentoBanco[]> {
+  const { data } = await supabase
+    .from("banco_horas_lancamentos")
+    .select("id, data, minutos, tipo, origem, regime, vence_em, motivo, criado_em")
+    .eq("funcionario_id", funcionarioId)
+    .gte("data", de)
+    .lte("data", ate)
+    .order("data")
+    .order("id");
+  return (data ?? []) as LancamentoBanco[];
+}
