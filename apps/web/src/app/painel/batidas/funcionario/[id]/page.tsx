@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, FolderOpen } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, FolderOpen } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,10 +6,36 @@ import { CelulaBatidas } from "@/components/batidas/celula-batidas";
 import { ORDEM_TIPOS, TIPOS } from "@/components/quiosque/tipos";
 import { exigirPainel } from "@/lib/auth/dal";
 import { buscarBatidas, diaNoFuso, formatarDia, MES_REGEX, porTipo, type Batida } from "@/lib/batidas";
+import { apurarDia, totalizar, type ApuracaoDia } from "@/lib/jornada/apuracao";
+import { jornadaVigente } from "@/lib/jornada/jornada";
+import { formatarMinutos } from "@/lib/jornada/regras";
+import { carregarJornadas, carregarRegras } from "@/lib/jornada/servidor";
 
 export const metadata: Metadata = { title: "Pasta do funcionário" };
 
 const CURTO = { entrada: "Ent.", saida_almoco: "S. alm.", volta_almoco: "V. alm.", saida: "Saída" } as const;
+
+/** Minutos desde 00:00 no fuso da filial. */
+function minutosLocais(dataHora: string, fuso: string) {
+  const p = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: fuso }).formatToParts(new Date(dataHora));
+  return Number(p.find((x) => x.type === "hour")!.value) * 60 + Number(p.find((x) => x.type === "minute")!.value);
+}
+
+function CelulaSaldo({ a }: { a: ApuracaoDia | null }) {
+  if (!a) return <span className="text-muted-foreground">—</span>;
+  if (a.situacao === "em_andamento") return <span className="text-muted-foreground">em curso</span>;
+  if (a.situacao === "incompleto") return <span className="font-semibold text-orange-800">incompleto</span>;
+  if (a.falta === "injustificada") return <span className="rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-800">Falta</span>;
+  if (a.falta === "justificada") return <span className="rounded bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-800">Abonada</span>;
+  if (a.situacao === "repouso" && a.trabalhadoMin === 0) return <span className="text-muted-foreground">folga</span>;
+  if (a.saldoMin === 0) return <span className="text-muted-foreground">0</span>;
+  return (
+    <span className={`font-semibold tabular-nums ${a.saldoMin > 0 ? "text-green-800" : "text-red-800"}`}>
+      {a.saldoMin > 0 ? "+" : ""}
+      {formatarMinutos(a.saldoMin)}
+    </span>
+  );
+}
 
 function mesVizinho(mes: string, n: number) {
   const [a, m] = mes.split("-").map(Number);
@@ -44,7 +70,11 @@ export default async function PastaFuncionario({
   const primeiro = `${mes}-01`;
   const ultimoDoMes = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).toISOString().slice(0, 10);
   const ultimo = ultimoDoMes > hoje ? hoje : ultimoDoMes;
-  const batidas = await buscarBatidas(supabase, empresa.empresa_id, { de: primeiro, ate: ultimo, funcionarioId: f.id });
+  const [batidas, jornadas, regras] = await Promise.all([
+    buscarBatidas(supabase, empresa.empresa_id, { de: primeiro, ate: ultimo, funcionarioId: f.id }),
+    carregarJornadas(supabase, empresa.empresa_id, f.id),
+    carregarRegras(supabase, empresa.empresa_id),
+  ]);
 
   const porDia = new Map<string, Batida[]>();
   for (const b of batidas) {
@@ -53,6 +83,32 @@ export default async function PastaFuncionario({
   }
   const dias: string[] = [];
   for (let d = ultimo; d >= primeiro; d = new Date(new Date(`${d}T12:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10)) dias.push(d);
+
+  // Apuração de cada dia com a jornada vigente naquele dia.
+  const apuracoes = new Map<string, ApuracaoDia | null>();
+  for (const d of dias) {
+    const j = jornadaVigente(jornadas, d);
+    if (!j) {
+      apuracoes.set(d, null);
+      continue;
+    }
+    const indice = (new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7; // seg = 0
+    const marcacoes = (porDia.get(d) ?? []).map((b) => ({ tipo: b.tipo, minutos: minutosLocais(b.data_hora, b.fuso) }));
+    apuracoes.set(
+      d,
+      apurarDia({
+        jornadaDia: j.dias[indice],
+        marcacoes,
+        momento: d === hoje ? "hoje" : "passado",
+        toleranciaMarcacaoMin: regras.tolerancia_marcacao_min,
+        toleranciaDiaMin: regras.tolerancia_dia_min,
+      }),
+    );
+  }
+  const apuradas = [...apuracoes.values()].filter((a): a is ApuracaoDia => !!a);
+  const totais = totalizar(apuradas);
+  const alertasMes = dias.flatMap((d) => (apuracoes.get(d)?.alertas ?? []).map((texto) => ({ d, texto }))).reverse();
+  const semJornada = jornadas.length === 0;
 
   const nomeMes = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${primeiro}T12:00:00Z`));
 
@@ -91,20 +147,36 @@ export default async function PastaFuncionario({
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <div className="rounded-xl border border-border bg-card px-3 py-2.5 sm:px-4 sm:py-3">
-          <p className="text-xs leading-tight text-muted-foreground sm:text-sm">Dias com registro</p>
-          <p className="text-xl font-bold tabular-nums sm:text-2xl">{porDia.size}</p>
+      {semJornada ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-orange-700/30 bg-orange-50 px-4 py-3 text-orange-900" role="status">
+          <AlertTriangle className="size-5 shrink-0" aria-hidden="true" />
+          <p className="flex-1">Cadastre a jornada deste funcionário para ver horas trabalhadas, extras, atrasos e faltas.</p>
+          <Link href={`/painel/funcionarios/${f.id}#titulo-jornada`} className="inline-flex min-h-11 items-center rounded-lg border border-orange-700/40 bg-white px-3 text-sm font-semibold hover:bg-orange-100">
+            Cadastrar jornada
+          </Link>
         </div>
-        <div className="rounded-xl border border-border bg-card px-3 py-2.5 sm:px-4 sm:py-3">
-          <p className="text-xs leading-tight text-muted-foreground sm:text-sm">Batidas no mês</p>
-          <p className="text-xl font-bold tabular-nums sm:text-2xl">{batidas.length}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-card px-3 py-2.5 sm:px-4 sm:py-3">
-          <p className="text-xs leading-tight text-muted-foreground sm:text-sm">Horas trabalhadas</p>
-          <p className="text-xs text-muted-foreground sm:text-sm">Na Etapa 2</p>
-        </div>
-      </div>
+      ) : (
+        <section aria-label="Resumo do mês" className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+          <Cartao titulo="Horas trabalhadas" valor={formatarMinutos(totais.trabalhadoMin)} nota={`de ${formatarMinutos(totais.previstoMin)} previstas`} />
+          <Cartao
+            titulo={regras.destino_saldo === "pagar" ? "Saldo do mês" : "Saldo (banco de horas)"}
+            valor={`${totais.saldoMin > 0 ? "+" : ""}${formatarMinutos(totais.saldoMin)}`}
+            cor={totais.saldoMin > 0 ? "text-green-800" : totais.saldoMin < 0 ? "text-red-800" : ""}
+            nota="positivo = crédito · negativo = débito"
+          />
+          <Cartao
+            titulo="Horas extras"
+            valor={formatarMinutos(totais.extraMin + totais.extraRepousoMin)}
+            nota={totais.extraRepousoMin ? `${formatarMinutos(totais.extraRepousoMin)} em folga/feriado` : `${regras.perc_extra_util}% em dia normal`}
+          />
+          <Cartao
+            titulo="Faltas e atrasos"
+            valor={`${totais.faltasInjustificadas} · ${totais.atrasos}`}
+            cor={totais.faltasInjustificadas ? "text-red-800" : ""}
+            nota={`faltas sem justificativa · atrasos (${formatarMinutos(totais.atrasoMin)})`}
+          />
+        </section>
+      )}
 
       <div className="overflow-x-auto rounded-xl border border-border bg-card">
         <table className="w-full text-left text-xs sm:text-sm">
@@ -124,6 +196,7 @@ export default async function PastaFuncionario({
                   </th>
                 );
               })}
+              <th scope="col" className="px-1 py-3 text-right font-medium text-muted-foreground sm:px-3">Saldo</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -143,12 +216,47 @@ export default async function PastaFuncionario({
                       <CelulaBatidas batidas={grupos[t]} tipo={t} nome={f.nome} dia={diaCurto} />
                     </td>
                   ))}
+                  <td className="px-1 py-2 text-right align-top whitespace-nowrap sm:px-3">
+                    <CelulaSaldo a={apuracoes.get(d) ?? null} />
+                    {(apuracoes.get(d)?.alertas.length ?? 0) > 0 && (
+                      <AlertTriangle className="ml-1 inline size-3.5 text-orange-700" aria-label="Há alertas neste dia (veja abaixo)" />
+                    )}
+                  </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
+
+      {alertasMes.length > 0 && (
+        <section aria-labelledby="t-alertas" className="rounded-xl border border-border bg-card p-4">
+          <h2 id="t-alertas" className="mb-2 flex items-center gap-2 font-semibold">
+            <AlertTriangle className="size-4 text-orange-700" aria-hidden="true" /> Alertas do mês ({alertasMes.length})
+          </h2>
+          <ul className="space-y-1.5 text-sm">
+            {alertasMes.map(({ d, texto }, i) => (
+              <li key={i} className="flex gap-2">
+                <span className="w-12 shrink-0 font-semibold tabular-nums">{formatarDia(d, { day: "2-digit", month: "2-digit" })}</span>
+                <span className="text-muted-foreground">{texto}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Cálculo com tolerância de {regras.tolerancia_marcacao_min} min por batida e {regras.tolerancia_dia_min} min por dia (CLT art. 58 §1º). Atestados, feriados e banco de horas entram nas próximas etapas.
+      </p>
+    </div>
+  );
+}
+
+function Cartao({ titulo, valor, nota, cor = "" }: { titulo: string; valor: string; nota: string; cor?: string }) {
+  return (
+    <div className="rounded-xl border border-border bg-card px-3 py-2.5 sm:px-4 sm:py-3">
+      <p className="text-xs leading-tight text-muted-foreground sm:text-sm">{titulo}</p>
+      <p className={`text-xl font-bold tabular-nums sm:text-2xl ${cor}`}>{valor}</p>
+      <p className="text-xs leading-tight text-muted-foreground">{nota}</p>
     </div>
   );
 }
