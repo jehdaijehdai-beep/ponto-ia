@@ -12,7 +12,7 @@ const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe as datas.");
 const esquema = z
   .object({
     funcionario: z.uuid("Escolha o funcionário."),
-    tipo: z.enum(["atestado", "declaracao", "abono", "licenca"], "Escolha o tipo."),
+    tipo: z.enum(["atestado", "declaracao", "abono", "licenca", "folga_banco"], "Escolha o tipo."),
     inicio: data,
     fim: data,
     duracao: z.enum(["dia", "horas"]),

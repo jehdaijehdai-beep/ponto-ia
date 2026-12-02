@@ -29,7 +29,7 @@ export default async function PaginaBancoHoras() {
   const porFunc = new Map(saldos.map((s) => [s.funcionario_id, s]));
   const linhas = ((funcs ?? []) as unknown as { id: string; nome: string; cargo: string | null; filiais: { nome: string } | null }[]).map((f) => ({
     ...f,
-    s: porFunc.get(f.id) ?? { saldo_antigo_min: 0, saldo_novo_min: 0, saldo_total_min: 0 },
+    s: porFunc.get(f.id) ?? { saldo_antigo_min: 0, saldo_novo_min: 0, saldo_total_min: 0, a_vencer_30d_min: 0 },
   }));
   const credito = linhas.reduce((t, l) => t + Math.max(0, l.s.saldo_total_min), 0);
   const debito = linhas.reduce((t, l) => t + Math.min(0, l.s.saldo_total_min), 0);
@@ -73,6 +73,7 @@ export default async function PaginaBancoHoras() {
               <th scope="col" className="px-3 py-3 font-medium text-muted-foreground sm:px-4">Funcionário</th>
               <th scope="col" className="hidden px-3 py-3 text-right font-medium text-muted-foreground sm:table-cell">Até 15/12/2026</th>
               <th scope="col" className="hidden px-3 py-3 text-right font-medium text-muted-foreground sm:table-cell">Desde 16/12/2026</th>
+              <th scope="col" className="hidden px-3 py-3 text-right font-medium text-muted-foreground md:table-cell">Vence em 30 dias</th>
               <th scope="col" className="px-3 py-3 text-right font-medium text-muted-foreground sm:px-4">Saldo</th>
             </tr>
           </thead>
@@ -80,7 +81,7 @@ export default async function PaginaBancoHoras() {
             {linhas.map((l) => (
               <tr key={l.id}>
                 <th scope="row" className="px-3 py-2.5 text-left font-normal sm:px-4">
-                  <Link href={`/painel/batidas/funcionario/${l.id}`} className="font-semibold hover:underline">
+                  <Link href={`/painel/banco-horas/${l.id}`} className="font-semibold hover:underline">
                     {l.nome}
                   </Link>
                   <span className="block text-xs text-muted-foreground">{[l.cargo, l.filiais?.nome].filter(Boolean).join(" · ")}</span>
@@ -90,6 +91,9 @@ export default async function PaginaBancoHoras() {
                 </td>
                 <td className="hidden px-3 py-2.5 text-right sm:table-cell">
                   <Valor v={l.s.saldo_novo_min} />
+                </td>
+                <td className="hidden px-3 py-2.5 text-right tabular-nums md:table-cell">
+                  <span className={l.s.a_vencer_30d_min > 0 ? "font-semibold text-orange-800" : "text-muted-foreground"}>{formatarMinutos(l.s.a_vencer_30d_min)}</span>
                 </td>
                 <td className="px-3 py-2.5 text-right sm:px-4">
                   <Valor v={l.s.saldo_total_min} />

@@ -24,7 +24,8 @@ function linhaDoTempo(minutos: number[]): number[] {
   return saida;
 }
 
-export type Tratamento = { tipo: "atestado" | "abono" | "licenca"; diaInteiro: boolean; minutos?: number };
+/** "compensacao" = folga do banco de horas: não é falta/atraso, mas as horas saem do saldo. */
+export type Tratamento = { tipo: "atestado" | "abono" | "licenca" | "compensacao"; diaInteiro: boolean; minutos?: number };
 
 export type ApuracaoDia = {
   previstoMin: number;
@@ -35,6 +36,7 @@ export type ApuracaoDia = {
   atrasoMin: number;
   devidoMin: number;
   abonadoMin: number;
+  compensadoMin: number; // horas da folga do banco (saem do saldo)
   noturnoMin: number; // horas noturnas já reduzidas (52min30s)
   intervaloMin: number | null;
   falta: "nao" | "justificada" | "injustificada";
@@ -87,6 +89,7 @@ export function apurarDia(o: OpcoesApuracao): ApuracaoDia {
     atrasoMin: 0,
     devidoMin: 0,
     abonadoMin: 0,
+    compensadoMin: 0,
     noturnoMin: 0,
     intervaloMin: null,
     falta: "nao",
@@ -114,6 +117,8 @@ export function apurarDia(o: OpcoesApuracao): ApuracaoDia {
   if (marc.length === 0) {
     if (repouso) return r;
     if (momento === "hoje") return { ...r, situacao: "em_andamento" };
+    if (o.tratamento?.diaInteiro && o.tratamento.tipo === "compensacao")
+      return { ...r, falta: "justificada", situacao: "falta", compensadoMin: previsto, devidoMin: previsto, saldoMin: -previsto };
     if (o.tratamento?.diaInteiro) return { ...r, falta: "justificada", situacao: "falta", abonadoMin: previsto };
     alertas.push("Falta sem justificativa: nenhuma batida no dia.");
     return { ...r, falta: "injustificada", situacao: "falta", devidoMin: previsto, saldoMin: -previsto };
@@ -155,9 +160,13 @@ export function apurarDia(o: OpcoesApuracao): ApuracaoDia {
 
   // Atestado/abono cobre as horas devidas: dia inteiro cobre tudo; parcial (ex.: consulta de 2h) até o limite.
   if (saldo < 0 && o.tratamento && (o.tratamento.diaInteiro || o.tratamento.minutos)) {
-    r.abonadoMin = o.tratamento.diaInteiro ? -saldo : Math.min(o.tratamento.minutos ?? 0, -saldo);
-    saldo += r.abonadoMin;
-    r.atrasoMin = Math.max(0, r.atrasoMin - r.abonadoMin); // atraso justificado não conta como atraso
+    const cobre = o.tratamento.diaInteiro ? -saldo : Math.min(o.tratamento.minutos ?? 0, -saldo);
+    if (o.tratamento.tipo === "compensacao") r.compensadoMin = cobre; // sai do banco, mas não é atraso
+    else {
+      r.abonadoMin = cobre;
+      saldo += cobre;
+    }
+    r.atrasoMin = Math.max(0, r.atrasoMin - cobre); // atraso justificado não conta como atraso
   }
 
   r.saldoMin = saldo;

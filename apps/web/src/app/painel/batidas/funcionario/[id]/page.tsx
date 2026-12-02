@@ -9,6 +9,7 @@ import { exigirPainel } from "@/lib/auth/dal";
 import { buscarBatidas, diaNoFuso, formatarDia, MES_REGEX, porTipo, type Batida } from "@/lib/batidas";
 import { apurarDia, totalizar, type ApuracaoDia } from "@/lib/jornada/apuracao";
 import { alertasFuncionamento, feriadosDaFilial, tratamentoDoDia, type HorarioFuncionamento } from "@/lib/jornada/calendario";
+import { ROTULO_LANCAMENTO } from "@/lib/jornada/banco";
 import { jornadaVigente } from "@/lib/jornada/jornada";
 import { formatarMinutos } from "@/lib/jornada/regras";
 import { carregarExtrato, carregarFeriados, carregarJornadas, carregarRegras, carregarSaldos, carregarTratamentos } from "@/lib/jornada/servidor";
@@ -30,7 +31,7 @@ function CelulaSaldo({ a, feriado, tratamento }: { a: ApuracaoDia | null; feriad
   if (a.situacao === "incompleto") return <span className="font-semibold text-orange-800">incompleto</span>;
   if (a.falta === "injustificada") return <span className="rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-800">Falta</span>;
   if (a.falta === "justificada")
-    return <span className="rounded bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-800">{tratamento?.startsWith("Atestado") ? "Atestado" : "Abonada"}</span>;
+    return <span className="rounded bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-800">{tratamento?.startsWith("Atestado") ? "Atestado" : tratamento?.startsWith("Folga") ? "Folga (banco)" : "Abonada"}</span>;
   if (a.situacao === "repouso" && a.trabalhadoMin === 0) return <span className="text-muted-foreground">folga</span>;
   if (a.saldoMin === 0) return <span className="text-muted-foreground">{a.abonadoMin ? "0 · abono" : "0"}</span>;
   return (
@@ -41,15 +42,6 @@ function CelulaSaldo({ a, feriado, tratamento }: { a: ApuracaoDia | null; feriad
   );
 }
 
-const ROTULO_LANCAMENTO: Record<string, string> = {
-  credito: "Crédito",
-  debito: "Débito",
-  recalculo: "Recálculo",
-  ajuste: "Ajuste",
-  compensacao: "Compensação",
-  pagamento: "Pagamento",
-  vencimento: "Vencimento",
-};
 
 function mesVizinho(mes: string, n: number) {
   const [a, m] = mes.split("-").map(Number);
@@ -209,7 +201,7 @@ export default async function PastaFuncionario({
             titulo="Faltas e atrasos"
             valor={`${totais.faltasInjustificadas} · ${totais.atrasos}`}
             cor={totais.faltasInjustificadas ? "text-red-800" : ""}
-            nota={`faltas sem justificativa · atrasos (${formatarMinutos(totais.atrasoMin)})${totais.faltasJustificadas ? ` · ${totais.faltasJustificadas} abonada(s)` : ""}`}
+            nota={`faltas sem justificativa · atrasos (${formatarMinutos(totais.atrasoMin)})${totais.faltasJustificadas ? ` · ${totais.faltasJustificadas} justificada(s)` : ""}`}
           />
         </section>
       )}
@@ -287,7 +279,12 @@ export default async function PastaFuncionario({
             <h2 id="t-banco" className="flex items-center gap-2 font-semibold">
               <PiggyBank className="size-4 text-primary" aria-hidden="true" /> Banco de horas acumulado
             </h2>
-            {gere && <BotaoRecalcular funcionario={f.id} mes={mes} />}
+            <span className="flex flex-wrap items-center gap-2">
+              <Link href={`/painel/banco-horas/${f.id}?mes=${mes}`} className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold underline hover:bg-muted">
+                Extrato completo
+              </Link>
+              {gere && <BotaoRecalcular funcionario={f.id} mes={mes} />}
+            </span>
           </div>
           <dl className="grid grid-cols-3 gap-2 text-center">
             {(

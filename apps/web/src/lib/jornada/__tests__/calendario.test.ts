@@ -80,3 +80,20 @@ describe("horário de funcionamento", () => {
     expect(alertasFuncionamento(n, 0, m("15:00"))).toHaveLength(1);
   });
 });
+
+describe("folga do banco de horas (mesmo gabarito do teste 010 do banco)", () => {
+  it("dia inteiro: não é falta injustificada, mas tira 8h do saldo", () => {
+    const tr = tratamentoDoDia([t({ tipo: "folga_banco", data_inicio: "2026-11-26", data_fim: "2026-11-26" })], "2026-11-26");
+    expect(tr?.tipo).toBe("compensacao");
+    const r = apurarDia({ jornadaDia: J, marcacoes: [], tratamento: tr });
+    expect([r.falta, r.saldoMin, r.compensadoMin, r.abonadoMin]).toEqual(["justificada", -480, 480, 0]);
+  });
+  it("chegar 2h mais tarde usando o banco: sem atraso e −2h no saldo", () => {
+    const r = apurarDia({ jornadaDia: J, marcacoes: bat("10:00", "12:00", "13:00", "17:00"), tratamento: { tipo: "compensacao", diaInteiro: false, minutos: 120 } });
+    expect([r.atrasoMin, r.saldoMin, r.compensadoMin]).toEqual([0, -120, 120]);
+  });
+  it("atestado no mesmo dia vence a folga do banco", () => {
+    const tr = tratamentoDoDia([t({ tipo: "folga_banco" }), t({ tipo: "atestado" })], "2026-11-26");
+    expect(tr?.tipo).toBe("atestado");
+  });
+});

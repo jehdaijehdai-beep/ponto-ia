@@ -463,6 +463,12 @@ Além das tabelas da seção 7 do prompt:
 - [x] Parte 3 (02/12/2026): atestados, declarações, abonos e licenças (anexo privado com acesso registrado, aprovação pelo RH/dono, histórico imutável), feriados nacionais 2026–2035 + estaduais/municipais por empresa ou filial (adoção de ponto facultativo), horário de funcionamento da filial com alertas na pasta do funcionário.
 - [x] Parte 4 (02/12/2026): apuração diária dentro do banco (mesmo gabarito da tela), job pg_cron às 03:30 (Brasília) com os últimos 7 dias, recálculo na hora quando atestado, feriado ou jornada mudam, extrato do banco de horas somente inserção (recálculo lança a diferença), saldo separado antes/depois de 16/12/2026, tela Banco de horas e extrato na pasta do funcionário.
 
+### Fase 2 dos diferenciais (Módulos C e D) ⭐ em andamento
+- [x] **Parte 1 (02/12/2026):** banco de horas completo — folga do banco (não é falta, horas saem do saldo), pagamento na folha e ajuste manual com motivo e auditoria, vencimento automático diário (consumo dos créditos mais antigos primeiro, saldos antigo/novo separados), "vence em 30 dias", extrato mensal com saldo corrido.
+- [ ] Parte 2: salário protegido (só dono/admin/RH) e custo das horas extras em R$ (50%/100%, noturno, divisor 220/210/200 pela data).
+- [ ] Parte 3: aviso 30 min antes do limite de 2h extras (pg_cron + push).
+- Decisão (02/12/2026): o PDF mensal da Fase 3 só é gerado e guardado/baixado, sem envio por e-mail.
+
 ### Etapa 2 — Motor de cálculo e espelho (5–6 semanas)
 - [ ] `calc-engine` com testes (tolerância, intervalo, interjornada, extras, noturno com hora reduzida, virada de dia, 12x36, feriados, banco de horas).
 - [ ] Tratamentos/abonos com anexo e histórico; fluxo de aprovação.

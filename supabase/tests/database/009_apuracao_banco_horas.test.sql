@@ -11,7 +11,7 @@ create function pg_temp.calc(dia jsonb, marc int[], feriado boolean default fals
 
 -- ---------------------------------------------------------------- motor
 select is(pg_temp.calc((select d from j), pg_temp.m('08:03','12:00','13:01','17:04')) - 'alertas' - 'intervalo',
-  '{"previsto":480,"trabalhado":480,"saldo":0,"extra":0,"extra_repouso":0,"atraso":0,"devido":0,"abonado":0,"noturno":0,"falta":"nao","situacao":"normal","tolerancia":true}'::jsonb,
+  '{"previsto":480,"trabalhado":480,"saldo":0,"extra":0,"extra_repouso":0,"atraso":0,"devido":0,"abonado":0,"compensado":0,"noturno":0,"falta":"nao","situacao":"normal","tolerancia":true}'::jsonb,
   'Ex. 1 — dia normal com tolerância: saldo 0');
 select is((pg_temp.calc((select d from j), pg_temp.m('07:58','12:00','13:00','18:30'))->>'extra')::int, 92, 'Ex. 2 — extra 1h32 (Súmula 366: conta tudo)');
 select is((pg_temp.calc((select d from j), pg_temp.m('08:25','12:00','13:00','17:00'))->>'saldo')::int, -25, 'Ex. 3 — atraso de 25 min');

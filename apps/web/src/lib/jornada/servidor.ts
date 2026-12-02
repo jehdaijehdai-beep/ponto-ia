@@ -76,12 +76,12 @@ export async function carregarTratamentos(
   return (data ?? []) as TratamentoRegistro[];
 }
 
-export type SaldoBanco = { funcionario_id: string; saldo_antigo_min: number; saldo_novo_min: number; saldo_total_min: number; atualizado_em: string | null };
+export type SaldoBanco = { funcionario_id: string; saldo_antigo_min: number; saldo_novo_min: number; saldo_total_min: number; atualizado_em: string | null; a_vencer_30d_min: number };
 export type LancamentoBanco = { id: number; data: string; minutos: number; tipo: string; origem: string; regime: string; vence_em: string | null; motivo: string | null; criado_em: string };
 
 /** Saldo acumulado do banco de horas (um funcionário ou a empresa toda). */
 export async function carregarSaldos(supabase: Sessao["supabase"], empresaId: string, funcionarioId?: string): Promise<SaldoBanco[]> {
-  let q = supabase.from("banco_horas_saldos").select("funcionario_id, saldo_antigo_min, saldo_novo_min, saldo_total_min, atualizado_em").eq("empresa_id", empresaId);
+  let q = supabase.from("banco_horas_saldos").select("funcionario_id, saldo_antigo_min, saldo_novo_min, saldo_total_min, atualizado_em, a_vencer_30d_min").eq("empresa_id", empresaId);
   if (funcionarioId) q = q.eq("funcionario_id", funcionarioId);
   const { data } = await q;
   return (data ?? []) as SaldoBanco[];

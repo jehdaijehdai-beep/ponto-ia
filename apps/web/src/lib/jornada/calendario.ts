@@ -5,7 +5,7 @@
 import type { Tratamento } from "./apuracao";
 import { horaParaMinutos, horaValida } from "./regras";
 
-export type TipoTratamento = "atestado" | "declaracao" | "abono" | "licenca";
+export type TipoTratamento = "atestado" | "declaracao" | "abono" | "licenca" | "folga_banco";
 export type StatusTratamento = "pendente" | "aprovado" | "recusado" | "cancelado";
 
 export const ROTULO_TRATAMENTO: Record<TipoTratamento, string> = {
@@ -13,6 +13,7 @@ export const ROTULO_TRATAMENTO: Record<TipoTratamento, string> = {
   declaracao: "Declaração de comparecimento",
   abono: "Abono da empresa",
   licenca: "Licença legal",
+  folga_banco: "Folga do banco de horas",
 };
 
 export const AJUDA_TRATAMENTO: Record<TipoTratamento, string> = {
@@ -20,6 +21,7 @@ export const AJUDA_TRATAMENTO: Record<TipoTratamento, string> = {
   declaracao: "Consulta, exame ou compromisso com horário (normalmente horas).",
   abono: "A empresa dispensa o funcionário sem desconto.",
   licenca: "Casamento, luto, nascimento de filho, doação de sangue, alistamento (CLT art. 473).",
+  folga_banco: "Folga ou saída mais cedo usando horas do banco. Não conta como falta; as horas saem do saldo.",
 };
 
 export const ROTULO_STATUS: Record<StatusTratamento, string> = {
@@ -44,11 +46,14 @@ export type TratamentoRegistro = {
 export function tratamentoDoDia(lista: TratamentoRegistro[], dia: string): (Tratamento & { rotulo: string }) | null {
   const doDia = lista.filter((t) => t.status === "aprovado" && t.data_inicio <= dia && dia <= t.data_fim);
   if (!doDia.length) return null;
-  const inteiro = doDia.find((t) => t.dia_inteiro);
-  const principal = inteiro ?? doDia[0];
-  const tipo = principal.tipo === "declaracao" ? "abono" : principal.tipo;
+  // Atestado/abono vence a folga do banco (não tira horas do saldo).
+  const ordem = [...doDia].sort((a, b) => Number(a.tipo === "folga_banco") - Number(b.tipo === "folga_banco"));
+  const inteiro = ordem.find((t) => t.dia_inteiro);
+  const principal = inteiro ?? ordem[0];
+  const tipo = principal.tipo === "declaracao" ? "abono" : principal.tipo === "folga_banco" ? "compensacao" : principal.tipo;
   if (inteiro) return { tipo, diaInteiro: true, rotulo: ROTULO_TRATAMENTO[principal.tipo] };
-  return { tipo, diaInteiro: false, minutos: doDia.reduce((s, t) => s + (t.minutos ?? 0), 0), rotulo: ROTULO_TRATAMENTO[principal.tipo] };
+  const parciais = doDia.filter((t) => (t.tipo === "folga_banco") === (principal.tipo === "folga_banco"));
+  return { tipo, diaInteiro: false, minutos: parciais.reduce((s, t) => s + (t.minutos ?? 0), 0), rotulo: ROTULO_TRATAMENTO[principal.tipo] };
 }
 
 export type FeriadoRegistro = { data: string; descricao: string; tipo: "feriado" | "facultativo"; empresa_id: string | null; filial_id: string | null };
