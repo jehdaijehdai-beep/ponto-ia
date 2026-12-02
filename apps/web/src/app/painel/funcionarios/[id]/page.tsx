@@ -4,12 +4,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FotoCadastro } from "@/components/funcionarios/foto-cadastro";
 import { BotaoNovoPin, FormEditarFuncionario } from "@/components/funcionarios/forms";
+import { FormSalario } from "@/components/funcionarios/form-salario";
 import { FormJornada } from "@/components/jornada/form-jornada";
 import { exigirPerfil } from "@/lib/auth/dal";
 import { diaNoFuso } from "@/lib/batidas";
 import { jornadaVigente, ROTULO_TIPO } from "@/lib/jornada/jornada";
-import { formatarMinutos } from "@/lib/jornada/regras";
-import { carregarJornadas, carregarRegras } from "@/lib/jornada/servidor";
+import { formatarMinutos, formatarReais, salarioHora } from "@/lib/jornada/regras";
+import { salarioVigente } from "@/lib/jornada/custos";
+import { carregarJornadas, carregarRegras, carregarRemuneracoes } from "@/lib/jornada/servidor";
 
 export const metadata: Metadata = { title: "Editar funcionário" };
 
@@ -30,7 +32,12 @@ export default async function PaginaEditarFuncionario({ params }: { params: Prom
   if (!f) notFound();
 
   const hoje = diaNoFuso(new Date());
-  const [jornadas, regras] = await Promise.all([carregarJornadas(supabase, empresa.empresa_id, f.id), carregarRegras(supabase, empresa.empresa_id)]);
+  const [jornadas, regras, salarios] = await Promise.all([
+    carregarJornadas(supabase, empresa.empresa_id, f.id),
+    carregarRegras(supabase, empresa.empresa_id),
+    carregarRemuneracoes(supabase, empresa.empresa_id, f.id),
+  ]);
+  const salarioAtual = salarioVigente(salarios, hoje);
   const atual = jornadaVigente(jornadas, hoje) ?? jornadas[jornadas.length - 1] ?? null;
   const brData = (iso: string) => iso.split("-").reverse().join("/");
 
@@ -86,6 +93,33 @@ export default async function PaginaEditarFuncionario({ params }: { params: Prom
                 {jornadas.map((j) => (
                   <li key={j.id} className="text-muted-foreground">
                     A partir de <strong className="text-foreground">{brData(j.vigente_desde)}</strong> — {ROTULO_TIPO[j.tipo]} · {formatarMinutos(j.carga_semanal_min)}/semana
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+        <section className="rounded-xl border border-border bg-card p-5" aria-labelledby="titulo-salario">
+          <h2 id="titulo-salario" className="mb-1 font-semibold">Salário</h2>
+          <p className="mb-4 text-sm text-muted-foreground">
+            Usado só para estimar o custo das horas extras. Só dono, administrador e RH veem este valor.
+            {salarioAtual !== null && (
+              <>
+                {" "}
+                Hoje: <strong className="text-foreground">{formatarReais(salarioAtual)}</strong> · hora{" "}
+                <strong className="text-foreground">{formatarReais(salarioHora(salarioAtual, hoje, regras.divisor_convencao))}</strong>.
+              </>
+            )}
+          </p>
+          <FormSalario funcionarioId={f.id} hoje={hoje} atual={salarioAtual} />
+          {salarios.length > 0 && (
+            <details className="mt-4 text-sm">
+              <summary className="cursor-pointer font-medium text-muted-foreground">Histórico de salários ({salarios.length})</summary>
+              <ul className="mt-2 space-y-1">
+                {salarios.map((s) => (
+                  <li key={s.criado_em} className="text-muted-foreground">
+                    A partir de <strong className="text-foreground">{brData(s.vigente_desde)}</strong> — {formatarReais(s.salario_mensal)}
+                    {s.observacao ? ` · ${s.observacao}` : ""}
                   </li>
                 ))}
               </ul>

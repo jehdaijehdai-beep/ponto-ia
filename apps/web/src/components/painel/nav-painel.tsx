@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Building2, CalendarDays, Clock, FileHeart, IdCard, LayoutDashboard, Palette, PiggyBank, Scale, Tablet, Users } from "lucide-react";
+import { Banknote, Bell, Building2, CalendarDays, Clock, FileHeart, IdCard, LayoutDashboard, Palette, PiggyBank, Scale, Tablet, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
@@ -13,6 +13,7 @@ const ICONES = {
   filiais: Building2,
   notificacoes: Bell,
   banco: PiggyBank,
+  extras: Banknote,
   atestados: FileHeart,
   feriados: CalendarDays,
   adequacao: Scale,

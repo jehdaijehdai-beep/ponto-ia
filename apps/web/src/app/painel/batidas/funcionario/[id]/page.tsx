@@ -11,8 +11,9 @@ import { apurarDia, totalizar, type ApuracaoDia } from "@/lib/jornada/apuracao";
 import { alertasFuncionamento, feriadosDaFilial, tratamentoDoDia, type HorarioFuncionamento } from "@/lib/jornada/calendario";
 import { ROTULO_LANCAMENTO } from "@/lib/jornada/banco";
 import { jornadaVigente } from "@/lib/jornada/jornada";
-import { formatarMinutos } from "@/lib/jornada/regras";
-import { carregarExtrato, carregarFeriados, carregarJornadas, carregarRegras, carregarSaldos, carregarTratamentos } from "@/lib/jornada/servidor";
+import { formatarMinutos, formatarReais } from "@/lib/jornada/regras";
+import { custoPeriodo } from "@/lib/jornada/custos";
+import { carregarExtrato, carregarFeriados, carregarJornadas, carregarRegras, carregarRemuneracoes, carregarSaldos, carregarTratamentos } from "@/lib/jornada/servidor";
 
 export const metadata: Metadata = { title: "Pasta do funcionário" };
 
@@ -76,7 +77,8 @@ export default async function PastaFuncionario({
   const primeiro = `${mes}-01`;
   const ultimoDoMes = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).toISOString().slice(0, 10);
   const ultimo = ultimoDoMes > hoje ? hoje : ultimoDoMes;
-  const [batidas, jornadas, regras, listaFeriados, tratamentos, saldos, extrato] = await Promise.all([
+  const gere = ["dono", "admin", "rh"].includes(empresa.perfil);
+  const [batidas, jornadas, regras, listaFeriados, tratamentos, saldos, extrato, salarios] = await Promise.all([
     buscarBatidas(supabase, empresa.empresa_id, { de: primeiro, ate: ultimo, funcionarioId: f.id }),
     carregarJornadas(supabase, empresa.empresa_id, f.id),
     carregarRegras(supabase, empresa.empresa_id),
@@ -84,9 +86,9 @@ export default async function PastaFuncionario({
     carregarTratamentos(supabase, empresa.empresa_id, { funcionarioId: f.id, de: primeiro, ate: ultimoDoMes }),
     carregarSaldos(supabase, empresa.empresa_id, f.id),
     carregarExtrato(supabase, f.id, primeiro, ultimoDoMes),
+    gere ? carregarRemuneracoes(supabase, empresa.empresa_id, f.id) : Promise.resolve([]),
   ]);
   const saldo = saldos[0] ?? { saldo_antigo_min: 0, saldo_novo_min: 0, saldo_total_min: 0, atualizado_em: null };
-  const gere = ["dono", "admin", "rh"].includes(empresa.perfil);
   const feriados = feriadosDaFilial(listaFeriados, f.filial_id);
 
   const porDia = new Map<string, Batida[]>();
@@ -124,6 +126,16 @@ export default async function PastaFuncionario({
   }
   const apuradas = [...apuracoes.values()].filter((a): a is ApuracaoDia => !!a);
   const totais = totalizar(apuradas);
+  // Custo estimado das extras do mês (só quem vê salário; dias encerrados).
+  const custo =
+    gere && salarios.length
+      ? custoPeriodo(
+          [...apuracoes].filter(([d, a]) => a && d !== hoje).map(([d, a]) => ({ data: d, extraMin: a!.extraMin, extraRepousoMin: a!.extraRepousoMin, noturnoMin: a!.noturnoMin })),
+          extrato,
+          salarios,
+          regras,
+        )
+      : null;
   const alertasMes = dias.flatMap((d) => (apuracoes.get(d)?.alertas ?? []).map((texto) => ({ d, texto }))).reverse();
   const semJornada = jornadas.length === 0;
   // Feriados e atestados/abonos do mês, para a lista abaixo da tabela.
@@ -195,7 +207,12 @@ export default async function PastaFuncionario({
           <Cartao
             titulo="Horas extras"
             valor={formatarMinutos(totais.extraMin + totais.extraRepousoMin)}
-            nota={totais.extraRepousoMin ? `${formatarMinutos(totais.extraRepousoMin)} em folga/feriado` : `${regras.perc_extra_util}% em dia normal`}
+            nota={[
+              totais.extraRepousoMin ? `${formatarMinutos(totais.extraRepousoMin)} em folga/feriado` : `${regras.perc_extra_util}% em dia normal`,
+              custo && custo.valorExtras > 0 ? `≈ ${formatarReais(custo.valorExtras)}${regras.destino_saldo === "pagar" ? "" : " (no banco)"}` : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           />
           <Cartao
             titulo="Faltas e atrasos"

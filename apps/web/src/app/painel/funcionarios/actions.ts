@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { exigirPerfil } from "@/lib/auth/dal";
 import { detectarTipoImagem } from "@/lib/imagem";
+import { lerReais } from "@/lib/jornada/custos";
 
 export type EstadoFuncionario = { erro?: string; sucesso?: string; pin?: string; nome?: string };
 
@@ -155,4 +156,32 @@ export async function enviarFotoCadastro(_anterior: EstadoFuncionario, formData:
 
   revalidatePath(`/painel/funcionarios/${id.data}`);
   return { sucesso: "Foto de cadastro salva." };
+}
+
+const esquemaSalario = z.object({
+  funcionario: z.uuid(),
+  salario: z
+    .string()
+    .trim()
+    .transform(lerReais)
+    .refine((v) => Number.isFinite(v) && v > 0 && v < 1000000, "Informe o salário mensal (ex.: 2.100,00)."),
+  vigente_desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe a data em que o salário começa a valer."),
+  observacao: z.string().trim().max(200).optional(),
+});
+
+/** Salário mensal com vigência (reajuste = novo registro). Só dono/admin/RH. */
+export async function salvarSalario(_anterior: EstadoFuncionario, formData: FormData): Promise<EstadoFuncionario> {
+  const { supabase } = await exigirPerfil([...PODE_CADASTRAR]);
+  const v = esquemaSalario.safeParse(Object.fromEntries(formData));
+  if (!v.success) return { erro: v.error.issues[0]?.message ?? "Dados inválidos." };
+  const { error } = await supabase.rpc("definir_salario", {
+    p_funcionario: v.data.funcionario,
+    p_vigente_desde: v.data.vigente_desde,
+    p_salario: v.data.salario,
+    p_observacao: v.data.observacao || null,
+  });
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível salvar o salário.") };
+  revalidatePath(`/painel/funcionarios/${v.data.funcionario}`);
+  revalidatePath("/painel/horas-extras");
+  return { sucesso: "Salário salvo. O histórico anterior foi mantido." };
 }

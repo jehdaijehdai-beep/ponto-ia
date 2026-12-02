@@ -465,7 +465,7 @@ Além das tabelas da seção 7 do prompt:
 
 ### Fase 2 dos diferenciais (Módulos C e D) ⭐ em andamento
 - [x] **Parte 1 (02/12/2026):** banco de horas completo — folga do banco (não é falta, horas saem do saldo), pagamento na folha e ajuste manual com motivo e auditoria, vencimento automático diário (consumo dos créditos mais antigos primeiro, saldos antigo/novo separados), "vence em 30 dias", extrato mensal com saldo corrido.
-- [ ] Parte 2: salário protegido (só dono/admin/RH) e custo das horas extras em R$ (50%/100%, noturno, divisor 220/210/200 pela data).
+- [x] Parte 2 (02/12/2026): salário com vigência e histórico imutável (só dono/admin/RH com 2FA), tela Horas extras com custo estimado (50%/100%, adicional noturno 20%, reflexo 1/6 no DSR, divisor 220/210/200 pela data), o que sai do banco para a folha e valor estimado na pasta do funcionário.
 - [ ] Parte 3: aviso 30 min antes do limite de 2h extras (pg_cron + push).
 - Decisão (02/12/2026): o PDF mensal da Fase 3 só é gerado e guardado/baixado, sem envio por e-mail.
 

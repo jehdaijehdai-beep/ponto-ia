@@ -99,3 +99,22 @@ export async function carregarExtrato(supabase: Sessao["supabase"], funcionarioI
     .order("id");
   return (data ?? []) as LancamentoBanco[];
 }
+
+/** Salários (só dono/admin/RH conseguem ler: o RLS devolve vazio para os demais). */
+export async function carregarRemuneracoes(supabase: Sessao["supabase"], empresaId: string, funcionarioId?: string) {
+  let q = supabase
+    .from("funcionarios_remuneracao")
+    .select("funcionario_id, vigente_desde, salario_mensal, observacao, criado_em")
+    .eq("empresa_id", empresaId)
+    .order("vigente_desde", { ascending: false })
+    .order("criado_em", { ascending: false });
+  if (funcionarioId) q = q.eq("funcionario_id", funcionarioId);
+  const { data } = await q;
+  return (data ?? []).map((r) => ({ ...r, salario_mensal: Number(r.salario_mensal) })) as {
+    funcionario_id: string;
+    vigente_desde: string;
+    salario_mensal: number;
+    observacao: string | null;
+    criado_em: string;
+  }[];
+}
