@@ -57,6 +57,7 @@ const hora = z
 const esquemaPreferencias = z
   .object({
     batidas: z.enum(["sim", "nao"]),
+    alertas_extra: z.enum(["sim", "nao"]),
     ocultar_nome: z.enum(["sim", "nao"]),
     silencio_inicio: hora,
     silencio_fim: hora,
@@ -72,6 +73,7 @@ export async function salvarPreferencias(_anterior: EstadoNotificacao, formData:
     usuario_id: usuarioId,
     empresa_id: empresa.empresa_id,
     batidas: dados.data.batidas === "sim",
+    alertas_extra: dados.data.alertas_extra === "sim",
     ocultar_nome: dados.data.ocultar_nome === "sim",
     silencio_inicio: dados.data.silencio_inicio,
     silencio_fim: dados.data.silencio_fim,

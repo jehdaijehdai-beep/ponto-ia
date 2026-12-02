@@ -121,3 +121,49 @@ export async function enviarTeste(inscricoes: Destino[]) {
   });
   return r.filter((x) => x.status === "enviado").length;
 }
+
+type LinhaAlerta = Destino & {
+  alerta_id: number;
+  empresa_id: string;
+  funcionario_id: string;
+  nome: string;
+  filial: string;
+  fuso: string;
+  limite_em: string;
+  usuario_id: string;
+  ocultar_nome: boolean;
+};
+
+/**
+ * Envia os avisos de "30 min para o limite de 2h extras" que o agendador do banco detectou.
+ *   "Atenção: limite de hora extra"
+ *   "João Pereira chega ao limite de 2h extras às 19:00 · Matriz Centro"
+ * Devolve quantos aparelhos receberam.
+ */
+export async function notificarAlertasExtra(): Promise<number> {
+  const admin = criarClienteAdmin();
+  const { data, error } = await admin.rpc("alertas_para_enviar");
+  if (error || !data?.length || !pushConfigurado()) return 0;
+  const linhas = data as LinhaAlerta[];
+
+  let enviados = 0;
+  const log: { empresa_id: string; usuario_id: string; tipo: string; status: string }[] = [];
+  for (const alertaId of new Set(linhas.map((l) => l.alerta_id))) {
+    const doAlerta = linhas.filter((l) => l.alerta_id === alertaId);
+    const a = doAlerta[0];
+    const hora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: a.fuso }).format(new Date(a.limite_em));
+    const base = { titulo: "Atenção: limite de hora extra", url: `/painel/batidas/funcionario/${a.funcionario_id}`, tag: `extra-${a.funcionario_id}` };
+    const comNome = doAlerta.filter((d) => !d.ocultar_nome);
+    const semNome = doAlerta.filter((d) => d.ocultar_nome);
+    const resultados = [
+      ...(comNome.length ? await enviar(comNome, { ...base, corpo: `${a.nome} chega ao limite de 2h extras às ${hora} · ${a.filial}` }) : []),
+      ...(semNome.length ? await enviar(semNome, { ...base, corpo: `Um funcionário chega ao limite de 2h extras às ${hora} · ${a.filial}` }) : []),
+    ];
+    for (const r of resultados) {
+      if (r.status === "enviado") enviados++;
+      log.push({ empresa_id: a.empresa_id, usuario_id: doAlerta.find((d) => d.inscricao_id === r.d.inscricao_id)?.usuario_id ?? a.usuario_id, tipo: "limite_extra", status: r.status });
+    }
+  }
+  if (log.length) await admin.from("notificacoes_log").insert(log);
+  return enviados;
+}

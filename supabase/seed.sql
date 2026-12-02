@@ -72,3 +72,6 @@ select 'd0000000-0000-4000-8000-000000000001', f.id, v.nome,
     ('Fernanda Oliveira Costa','74682489070', 'Caixa',         'Vendas',     '2026-02-02', '975310', 'Loja Bairro Novo')
   ) as v(nome, cpf, cargo, depto, admissao, pin, filial)
   join public.filiais f on f.nome = v.filial and f.empresa_id = 'd0000000-0000-4000-8000-000000000001';
+
+-- Desenvolvimento: o agendador chama o painel local (Docker → computador), não a produção.
+select vault.update_secret((select id from vault.secrets where name = 'ponto_app_url'), 'http://host.docker.internal:3000');

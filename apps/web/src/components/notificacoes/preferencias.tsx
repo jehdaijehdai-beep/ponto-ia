@@ -6,7 +6,7 @@ import { Aviso } from "@/components/ui/aviso";
 import { Botao } from "@/components/ui/botao";
 import { useAcaoFormulario } from "@/components/ui/use-acao-formulario";
 
-type Prefs = { batidas: boolean; ocultar_nome: boolean; silencio_inicio: string | null; silencio_fim: string | null };
+type Prefs = { batidas: boolean; alertas_extra: boolean; ocultar_nome: boolean; silencio_inicio: string | null; silencio_fim: string | null };
 
 function Opcao({ nome, marcado, onChange, titulo, descricao }: { nome: string; marcado: boolean; onChange: (v: boolean) => void; titulo: string; descricao: string }) {
   return (
@@ -25,6 +25,7 @@ export function PreferenciasNotificacao({ inicial }: { inicial: Prefs }) {
   const { estado, onSubmit, pendente } = useAcaoFormulario<EstadoNotificacao>(salvarPreferencias, {});
   const [batidas, setBatidas] = useState(inicial.batidas);
   const [ocultar, setOcultar] = useState(inicial.ocultar_nome);
+  const [extra, setExtra] = useState(inicial.alertas_extra);
   const [silencio, setSilencio] = useState(!!inicial.silencio_inicio);
 
   return (
@@ -32,6 +33,13 @@ export function PreferenciasNotificacao({ inicial }: { inicial: Prefs }) {
       {estado.erro && <Aviso tipo="erro">{estado.erro}</Aviso>}
       {estado.sucesso && <Aviso tipo="sucesso">{estado.sucesso}</Aviso>}
       <Opcao nome="batidas" marcado={batidas} onChange={setBatidas} titulo="Avisar a cada batida de ponto" descricao="Nome do funcionário, tipo da marcação, dia, data, horário e filial." />
+      <Opcao
+        nome="alertas_extra"
+        marcado={extra}
+        onChange={setExtra}
+        titulo="Avisar 30 min antes do limite de hora extra"
+        descricao="Quando um funcionário estiver perto de passar das 2h extras do dia (CLT art. 59)."
+      />
       <Opcao
         nome="ocultar_nome"
         marcado={ocultar}

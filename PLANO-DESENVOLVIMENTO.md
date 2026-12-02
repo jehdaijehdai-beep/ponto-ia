@@ -463,10 +463,12 @@ Além das tabelas da seção 7 do prompt:
 - [x] Parte 3 (02/12/2026): atestados, declarações, abonos e licenças (anexo privado com acesso registrado, aprovação pelo RH/dono, histórico imutável), feriados nacionais 2026–2035 + estaduais/municipais por empresa ou filial (adoção de ponto facultativo), horário de funcionamento da filial com alertas na pasta do funcionário.
 - [x] Parte 4 (02/12/2026): apuração diária dentro do banco (mesmo gabarito da tela), job pg_cron às 03:30 (Brasília) com os últimos 7 dias, recálculo na hora quando atestado, feriado ou jornada mudam, extrato do banco de horas somente inserção (recálculo lança a diferença), saldo separado antes/depois de 16/12/2026, tela Banco de horas e extrato na pasta do funcionário.
 
-### Fase 2 dos diferenciais (Módulos C e D) ⭐ em andamento
+### Fase 2 dos diferenciais (Módulos C e D) ✅ concluída (02/12/2026)
 - [x] **Parte 1 (02/12/2026):** banco de horas completo — folga do banco (não é falta, horas saem do saldo), pagamento na folha e ajuste manual com motivo e auditoria, vencimento automático diário (consumo dos créditos mais antigos primeiro, saldos antigo/novo separados), "vence em 30 dias", extrato mensal com saldo corrido.
 - [x] Parte 2 (02/12/2026): salário com vigência e histórico imutável (só dono/admin/RH com 2FA), tela Horas extras com custo estimado (50%/100%, adicional noturno 20%, reflexo 1/6 no DSR, divisor 220/210/200 pela data), o que sai do banco para a folha e valor estimado na pasta do funcionário.
-- [ ] Parte 3: aviso 30 min antes do limite de 2h extras (pg_cron + push).
+- [x] Parte 3 (02/12/2026): aviso 30 min antes do limite de 2h extras — pg_cron a cada 5 min detecta quem está trabalhando e perto do limite (1 aviso por funcionário por dia), pg_net chama `/api/cron/alertas` com token guardado só no Vault, push pelos mesmos aparelhos/filiais/horário de silêncio das batidas, preferência para desligar.
+  - ⚠️ Ao trocar para o domínio próprio, atualizar o segredo `ponto_app_url` no Vault do Supabase (hoje: https://ponto-ia-eight.vercel.app).
+  - Limitação: turno que atravessa a meia-noite ainda não recebe este aviso.
 - Decisão (02/12/2026): o PDF mensal da Fase 3 só é gerado e guardado/baixado, sem envio por e-mail.
 
 ### Etapa 2 — Motor de cálculo e espelho (5–6 semanas)
