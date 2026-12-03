@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { FotoCadastro } from "@/components/funcionarios/foto-cadastro";
 import { BotaoNovoPin, FormEditarFuncionario } from "@/components/funcionarios/forms";
 import { FormSalario } from "@/components/funcionarios/form-salario";
+import { FormWhatsapp } from "@/components/funcionarios/form-whatsapp";
 import { FormJornada } from "@/components/jornada/form-jornada";
 import { exigirPerfil } from "@/lib/auth/dal";
 import { diaNoFuso } from "@/lib/batidas";
@@ -23,7 +24,7 @@ export default async function PaginaEditarFuncionario({ params }: { params: Prom
   const [{ data: f }, { data: filiais }] = await Promise.all([
     supabase
       .from("funcionarios")
-      .select("id, nome, cpf_mascarado, filial_id, cargo, departamento, data_admissao, ativo, consentimento_imagem_em, foto_cadastro_path")
+      .select("id, nome, cpf_mascarado, filial_id, cargo, departamento, data_admissao, ativo, consentimento_imagem_em, foto_cadastro_path, whatsapp_optin_em")
       .eq("id", id)
       .eq("empresa_id", empresa.empresa_id)
       .maybeSingle(),
@@ -38,6 +39,7 @@ export default async function PaginaEditarFuncionario({ params }: { params: Prom
     carregarRemuneracoes(supabase, empresa.empresa_id, f.id),
   ]);
   const salarioAtual = salarioVigente(salarios, hoje);
+  const { data: whatsappMascarado } = await supabase.rpc("whatsapp_funcionario_mascarado", { p_funcionario: f.id });
   const atual = jornadaVigente(jornadas, hoje) ?? jornadas[jornadas.length - 1] ?? null;
   const brData = (iso: string) => iso.split("-").reverse().join("/");
 
@@ -125,6 +127,15 @@ export default async function PaginaEditarFuncionario({ params }: { params: Prom
               </ul>
             </details>
           )}
+        </section>
+        <section className="rounded-xl border border-border bg-card p-5" aria-labelledby="titulo-whatsapp">
+          <h2 id="titulo-whatsapp" className="mb-1 font-semibold">WhatsApp</h2>
+          <p className="mb-4 text-sm text-muted-foreground">Só recebe mensagens quem autorizou. O número fica protegido e aparece mascarado.</p>
+          <FormWhatsapp
+            funcionarioId={f.id}
+            mascarado={(whatsappMascarado as string | null) ?? null}
+            desde={f.whatsapp_optin_em ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(f.whatsapp_optin_em)) : null}
+          />
         </section>
         <section className="rounded-xl border border-border bg-card p-5" aria-labelledby="titulo-foto">
           <h2 id="titulo-foto" className="mb-1 font-semibold">Foto de cadastro e consentimento (LGPD)</h2>

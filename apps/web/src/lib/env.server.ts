@@ -10,6 +10,9 @@ const serverSchema = z.object({
   // Notificações push: opcionais (sem elas, o sistema funciona sem notificações).
   VAPID_PRIVATE_KEY: z.string().optional().default(""),
   VAPID_SUBJECT: z.string().optional().default("mailto:suporte@pontoia.com.br"),
+  // WhatsApp: servidores permitidos (sufixos separados por vírgula). Protege contra o painel ser
+  // usado para chamar endereços internos (SSRF). Em desenvolvimento pode incluir "localhost:8444".
+  WHATSAPP_HOSTS_PERMITIDOS: z.string().optional().default(".uazapi.com"),
 });
 
 export const serverEnv = serverSchema.parse({
@@ -18,4 +21,5 @@ export const serverEnv = serverSchema.parse({
   TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
   VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
   VAPID_SUBJECT: process.env.VAPID_SUBJECT,
+  WHATSAPP_HOSTS_PERMITIDOS: process.env.WHATSAPP_HOSTS_PERMITIDOS,
 });

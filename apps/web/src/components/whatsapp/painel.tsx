@@ -1,0 +1,102 @@
+"use client";
+
+import { Loader2, Plug, QrCode, Send, Unplug } from "lucide-react";
+import { useEffect, useState, useTransition } from "react";
+import { conectar, consultarStatus, desconectar, enviarTeste, salvarConfiguracao, type EstadoWhatsApp } from "@/app/painel/whatsapp/actions";
+import { Aviso } from "@/components/ui/aviso";
+import { Botao } from "@/components/ui/botao";
+import { Campo } from "@/components/ui/campo";
+import { useAcaoFormulario } from "@/components/ui/use-acao-formulario";
+
+export function FormConfiguracao({ servidor, temToken }: { servidor: string; temToken: boolean }) {
+  const { estado, onSubmit, pendente } = useAcaoFormulario<EstadoWhatsApp>(salvarConfiguracao, {});
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+      {estado.erro && <Aviso tipo="erro">{estado.erro}</Aviso>}
+      {estado.sucesso && <Aviso tipo="sucesso">{estado.sucesso}</Aviso>}
+      <Campo rotulo="Endereço do servidor UAZAPI" name="servidor" defaultValue={servidor} placeholder="https://minha-empresa.uazapi.com" autoComplete="off" required />
+      <Campo
+        rotulo={temToken ? "Token da instância (deixe em branco para manter o atual)" : "Token da instância"}
+        name="token"
+        type="password"
+        autoComplete="off"
+        ajuda="Fica guardado no cofre do banco de dados e nunca volta para a tela."
+      />
+      <Botao type="submit" carregando={pendente} textoCarregando="Salvando…" className="w-full sm:w-fit">
+        Salvar
+      </Botao>
+    </form>
+  );
+}
+
+export function Conexao({ statusInicial, numeroInicial }: { statusInicial: string; numeroInicial: string | null }) {
+  const [estado, setEstado] = useState<EstadoWhatsApp>({ status: statusInicial, numero: numeroInicial });
+  const [ocupado, iniciar] = useTransition();
+  const aguardando = estado.status === "conectando" && !!estado.qrcode;
+
+  // Enquanto o QR está na tela, confere a cada 4 s se o celular já leu.
+  useEffect(() => {
+    if (!aguardando) return;
+    const t = setInterval(async () => {
+      const r = await consultarStatus();
+      setEstado((a) => ({ ...a, ...r, qrcode: r.status === "conectado" ? null : (r.qrcode ?? a.qrcode) }));
+    }, 4000);
+    return () => clearInterval(t);
+  }, [aguardando]);
+
+  const conectado = estado.status === "conectado";
+  return (
+    <div className="flex flex-col gap-3">
+      {estado.erro && <Aviso tipo="erro">{estado.erro}</Aviso>}
+      {estado.sucesso && <Aviso tipo="sucesso">{estado.sucesso}</Aviso>}
+      <p className="flex items-center gap-2 text-sm" role="status">
+        <span className={`size-2.5 rounded-full ${conectado ? "bg-green-600" : aguardando ? "bg-orange-500" : "bg-muted-foreground"}`} aria-hidden="true" />
+        {conectado ? `Conectado${estado.numero ? ` ao número +${estado.numero}` : ""}` : aguardando ? "Aguardando a leitura do QR Code…" : "Desconectado"}
+      </p>
+      {aguardando && estado.qrcode && (
+        <div className="flex flex-col items-start gap-2">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={estado.qrcode} alt="QR Code para conectar o WhatsApp da empresa" className="size-56 rounded-lg border border-border bg-white p-2" />
+          <p className="text-sm text-muted-foreground">No celular da empresa: WhatsApp → Aparelhos conectados → Conectar um aparelho → aponte para o QR Code.</p>
+          {estado.paircode && <p className="text-sm">Ou use o código de pareamento: <strong className="font-mono">{estado.paircode}</strong></p>}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {!conectado && (
+          <Botao type="button" carregando={ocupado} textoCarregando="Pedindo QR Code…" onClick={() => iniciar(async () => setEstado(await conectar()))}>
+            <QrCode className="size-4" aria-hidden="true" /> {aguardando ? "Gerar novo QR Code" : "Conectar"}
+          </Botao>
+        )}
+        <Botao type="button" variante="secundario" disabled={ocupado} onClick={() => iniciar(async () => setEstado(await consultarStatus()))}>
+          {ocupado ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Plug className="size-4" aria-hidden="true" />} Conferir conexão
+        </Botao>
+        {conectado && (
+          <Botao type="button" variante="fantasma" disabled={ocupado} onClick={() => iniciar(async () => setEstado(await desconectar()))}>
+            <Unplug className="size-4" aria-hidden="true" /> Desconectar
+          </Botao>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function EnviarTeste() {
+  const [numero, setNumero] = useState("");
+  const [estado, setEstado] = useState<EstadoWhatsApp>({});
+  const [ocupado, iniciar] = useTransition();
+  return (
+    <div className="flex flex-col gap-2">
+      {estado.erro && <Aviso tipo="erro">{estado.erro}</Aviso>}
+      {estado.sucesso && <Aviso tipo="sucesso">{estado.sucesso}</Aviso>}
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm font-medium">
+          Número para o teste (DDD + número)
+          <input value={numero} onChange={(e) => setNumero(e.target.value)} inputMode="tel" placeholder="(85) 99999-9999" maxLength={20} className="min-h-11 rounded-lg border border-border bg-card px-3 text-base font-normal" />
+        </label>
+        <Botao type="button" carregando={ocupado} onClick={() => iniciar(async () => setEstado(await enviarTeste(numero)))}>
+          <Send className="size-4" aria-hidden="true" /> Enviar teste
+        </Botao>
+      </div>
+    </div>
+  );
+}

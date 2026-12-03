@@ -185,3 +185,17 @@ export async function salvarSalario(_anterior: EstadoFuncionario, formData: Form
   revalidatePath("/painel/horas-extras");
   return { sucesso: "Salário salvo. O histórico anterior foi mantido." };
 }
+
+/** WhatsApp do funcionário com aceite (LGPD) ou saída (revoga e apaga o número). */
+export async function salvarWhatsapp(_anterior: EstadoFuncionario, formData: FormData): Promise<EstadoFuncionario> {
+  const { supabase } = await exigirPerfil([...PODE_CADASTRAR]);
+  const id = z.uuid().safeParse(formData.get("funcionario"));
+  if (!id.success) return { erro: "Funcionário inválido." };
+  const sair = formData.get("acao") === "sair";
+  if (!sair && formData.get("aceite") !== "sim") return { erro: "Marque que o funcionário autorizou receber mensagens pelo WhatsApp." };
+  const numero = String(formData.get("numero") ?? "").slice(0, 25);
+  const { error } = await supabase.rpc("registrar_whatsapp_funcionario", { p_funcionario: id.data, p_numero: sair ? null : numero, p_aceite: !sair });
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível salvar.") };
+  revalidatePath(`/painel/funcionarios/${id.data}`);
+  return { sucesso: sair ? "Pronto: o funcionário não recebe mais mensagens e o número foi apagado." : "WhatsApp salvo com a autorização registrada." };
+}

@@ -90,6 +90,7 @@ export default async function LayoutPainel({ children }: { children: React.React
               ? ([
                   { href: "/painel/filiais", rotulo: "Filiais", icone: "filiais" },
                   { href: "/painel/equipe", rotulo: "Equipe", icone: "equipe" },
+                  { href: "/painel/whatsapp", rotulo: "WhatsApp", icone: "whatsapp" },
                   { href: "/painel/aparencia", rotulo: "Aparência do login", icone: "aparencia" },
                 ] as const)
               : []),
