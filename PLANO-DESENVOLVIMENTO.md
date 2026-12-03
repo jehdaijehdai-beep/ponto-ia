@@ -471,6 +471,10 @@ Além das tabelas da seção 7 do prompt:
   - Limitação: turno que atravessa a meia-noite ainda não recebe este aviso.
 - Decisão (02/12/2026): o PDF mensal da Fase 3 só é gerado e guardado/baixado, sem envio por e-mail.
 
+### Fase 3 dos diferenciais (Módulo F) ⭐ em andamento
+- [x] **Parte 1 (03/12/2026):** fechamento mensal — recalcula e trava a competência (apuração, banco de horas, atestados, feriados e jornada bloqueados; correção como ajuste no mês seguinte; só o dono reabre, com motivo), PDF (capa com código de verificação + QR, resumo geral, tabela por funcionário, espelho individual com assinatura, pendências) e planilha CSV para Excel, guardados em armazenamento privado com versões; verificação pública em `/fechamento/<código>` (válido / substituído / mês reaberto + SHA-256). Sem e-mail.
+- [ ] Parte 2: perfil Contador (somente leitura de relatórios e arquivos, com 2FA).
+
 ### Etapa 2 — Motor de cálculo e espelho (5–6 semanas)
 - [ ] `calc-engine` com testes (tolerância, intervalo, interjornada, extras, noturno com hora reduzida, virada de dia, 12x36, feriados, banco de horas).
 - [ ] Tratamentos/abonos com anexo e histórico; fluxo de aprovação.

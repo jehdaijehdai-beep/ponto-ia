@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, FilePlus2, FolderOpen, PiggyBank } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, FilePlus2, FolderOpen, Lock, PiggyBank } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -78,7 +78,7 @@ export default async function PastaFuncionario({
   const ultimoDoMes = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).toISOString().slice(0, 10);
   const ultimo = ultimoDoMes > hoje ? hoje : ultimoDoMes;
   const gere = ["dono", "admin", "rh"].includes(empresa.perfil);
-  const [batidas, jornadas, regras, listaFeriados, tratamentos, saldos, extrato, salarios] = await Promise.all([
+  const [batidas, jornadas, regras, listaFeriados, tratamentos, saldos, extrato, salarios, { data: fechamento }] = await Promise.all([
     buscarBatidas(supabase, empresa.empresa_id, { de: primeiro, ate: ultimo, funcionarioId: f.id }),
     carregarJornadas(supabase, empresa.empresa_id, f.id),
     carregarRegras(supabase, empresa.empresa_id),
@@ -87,6 +87,7 @@ export default async function PastaFuncionario({
     carregarSaldos(supabase, empresa.empresa_id, f.id),
     carregarExtrato(supabase, f.id, primeiro, ultimoDoMes),
     gere ? carregarRemuneracoes(supabase, empresa.empresa_id, f.id) : Promise.resolve([]),
+    supabase.from("fechamentos_mensais").select("status, fechado_em").eq("empresa_id", empresa.empresa_id).eq("competencia", primeiro).eq("status", "fechado").maybeSingle(),
   ]);
   const saldo = saldos[0] ?? { saldo_antigo_min: 0, saldo_novo_min: 0, saldo_total_min: 0, atualizado_em: null };
   const feriados = feriadosDaFilial(listaFeriados, f.filial_id);
@@ -186,6 +187,18 @@ export default async function PastaFuncionario({
           )}
         </div>
       </div>
+
+      {fechamento && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-green-700/30 bg-green-50 px-4 py-3 text-green-900" role="status">
+          <Lock className="size-5 shrink-0" aria-hidden="true" />
+          <p className="flex-1">
+            Mês fechado em {new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(fechamento.fechado_em))}. Os valores oficiais estão no PDF do fechamento; correções entram no mês seguinte.
+          </p>
+          <Link href="/painel/fechamento" className="inline-flex min-h-11 items-center rounded-lg border border-green-700/40 bg-white px-3 text-sm font-semibold hover:bg-green-100">
+            Ver fechamento
+          </Link>
+        </div>
+      )}
 
       {semJornada ? (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-orange-700/30 bg-orange-50 px-4 py-3 text-orange-900" role="status">
@@ -300,7 +313,7 @@ export default async function PastaFuncionario({
               <Link href={`/painel/banco-horas/${f.id}?mes=${mes}`} className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold underline hover:bg-muted">
                 Extrato completo
               </Link>
-              {gere && <BotaoRecalcular funcionario={f.id} mes={mes} />}
+              {gere && !fechamento && <BotaoRecalcular funcionario={f.id} mes={mes} />}
             </span>
           </div>
           <dl className="grid grid-cols-3 gap-2 text-center">

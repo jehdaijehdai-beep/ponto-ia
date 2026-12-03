@@ -1,0 +1,130 @@
+import { FileCheck2, FileSpreadsheet, FileText, Lock, ShieldCheck } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { BotaoFechar, BotaoGerarNovamente, BotaoReabrir } from "@/components/fechamento/acoes";
+import { exigirPerfil } from "@/lib/auth/dal";
+import { diaNoFuso } from "@/lib/batidas";
+import { nomeCompetencia } from "@/lib/fechamento/pdf";
+
+export const metadata: Metadata = { title: "Fechamento do mês" };
+
+type Fechamento = { id: string; competencia: string; status: "fechado" | "reaberto"; fechado_em: string; reaberto_em: string | null; motivo_reabertura: string | null };
+type Documento = { id: string; fechamento_id: string; versao: number; codigo: string; gerado_em: string };
+
+const quando = (iso: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(iso));
+
+/** Fechamento mensal: trava o mês e gera o PDF + planilha para a contabilidade (sem e-mail: baixar e guardar). */
+export default async function PaginaFechamento() {
+  const { supabase, empresa } = await exigirPerfil(["dono", "admin", "rh"]);
+  const hoje = diaNoFuso(new Date());
+  const mesAtual = hoje.slice(0, 7);
+  const meses = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(Date.UTC(Number(mesAtual.slice(0, 4)), Number(mesAtual.slice(5, 7)) - 1 - i, 1));
+    return d.toISOString().slice(0, 7);
+  });
+  const inicio = `${meses.at(-1)}-01`;
+
+  const [{ data: fechs }, { data: docs }, { data: incompletos }, { data: pendentes }] = await Promise.all([
+    supabase.from("fechamentos_mensais").select("id, competencia, status, fechado_em, reaberto_em, motivo_reabertura").eq("empresa_id", empresa.empresa_id).gte("competencia", inicio),
+    supabase.from("fechamentos_documentos").select("id, fechamento_id, versao, codigo, gerado_em").eq("empresa_id", empresa.empresa_id).order("versao", { ascending: false }),
+    supabase.from("apuracao_diaria").select("data").eq("empresa_id", empresa.empresa_id).eq("situacao", "incompleto").gte("data", inicio),
+    supabase.from("tratamentos_situacao").select("data_inicio").eq("empresa_id", empresa.empresa_id).eq("status", "pendente").gte("data_fim", inicio),
+  ]);
+  const porMes = new Map(((fechs ?? []) as Fechamento[]).map((f) => [f.competencia.slice(0, 7), f]));
+  const docAtual = (fid: string) => ((docs ?? []) as Documento[]).find((d) => d.fechamento_id === fid);
+  const ehDono = empresa.perfil === "dono";
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex items-center gap-3">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-muted text-primary">
+          <FileCheck2 className="size-6" aria-hidden="true" />
+        </span>
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Fechamento do mês</h1>
+          <p className="text-muted-foreground">Trava o mês e gera o PDF e a planilha para a contabilidade. Os arquivos ficam guardados aqui para baixar quando quiser.</p>
+        </div>
+      </div>
+
+      <ul className="flex flex-col gap-3">
+        {meses.map((m) => {
+          const nome = nomeCompetencia(m);
+          const f = porMes.get(m);
+          const doc = f ? docAtual(f.id) : undefined;
+          const emAndamento = m >= mesAtual;
+          const pend = [
+            ...(() => {
+              const n = (incompletos ?? []).filter((x) => (x.data as string).startsWith(m)).length;
+              return n ? [`${n} dia(s) com batida faltando`] : [];
+            })(),
+            ...(() => {
+              const n = (pendentes ?? []).filter((x) => (x.data_inicio as string).startsWith(m)).length;
+              return n ? [`${n} atestado(s)/abono(s) aguardando aprovação`] : [];
+            })(),
+          ];
+          return (
+            <li key={m} className="rounded-xl border border-border bg-card p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="font-semibold">{nome}</h2>
+                  <p className="text-sm text-muted-foreground">
+                    {emAndamento
+                      ? "Mês em andamento — fecha depois do último dia."
+                      : f?.status === "fechado"
+                        ? `Fechado em ${quando(f.fechado_em)}${doc ? ` · versão ${doc.versao}` : ""}`
+                        : f?.status === "reaberto"
+                          ? `Reaberto em ${quando(f.reaberto_em!)}${f.motivo_reabertura ? ` — ${f.motivo_reabertura}` : ""}`
+                          : "Aberto"}
+                  </p>
+                </div>
+                {f?.status === "fechado" ? (
+                  <span className="inline-flex items-center gap-1 rounded bg-green-50 px-2 py-0.5 text-xs font-semibold text-green-800">
+                    <Lock className="size-3" aria-hidden="true" /> Fechado
+                  </span>
+                ) : (
+                  <span className={`rounded px-2 py-0.5 text-xs font-semibold ${emAndamento ? "bg-muted text-muted-foreground" : "bg-orange-50 text-orange-900"}`}>{emAndamento ? "Em andamento" : f ? "Reaberto" : "Aberto"}</span>
+                )}
+              </div>
+
+              {f?.status === "fechado" && (
+                <div className="mt-3 flex flex-col gap-3">
+                  {doc ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a href={`/painel/fechamento/documento/${doc.id}/pdf`} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-on-primary hover:brightness-110">
+                        <FileText className="size-4" aria-hidden="true" /> Baixar PDF
+                      </a>
+                      <a href={`/painel/fechamento/documento/${doc.id}/csv`} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 text-sm font-semibold hover:bg-muted">
+                        <FileSpreadsheet className="size-4" aria-hidden="true" /> Baixar planilha
+                      </a>
+                      <Link href={`/fechamento/${doc.codigo}`} target="_blank" className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted-foreground hover:bg-muted">
+                        <ShieldCheck className="size-4" aria-hidden="true" /> Código {doc.codigo.slice(0, 8)}…
+                      </Link>
+                    </div>
+                  ) : (
+                    <Aviso>O mês está fechado, mas o PDF ainda não foi gerado.</Aviso>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {!doc && <BotaoGerarNovamente fechamentoId={f.id} />}
+                    {ehDono && <BotaoReabrir competencia={m} nome={nome} />}
+                  </div>
+                </div>
+              )}
+              {!emAndamento && f?.status !== "fechado" && (
+                <div className="mt-3">
+                  <BotaoFechar competencia={m} nome={nome} pendencias={pend} />
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="text-xs text-muted-foreground">
+        O PDF tem um código de verificação e um QR Code: qualquer pessoa pode conferir em /fechamento/código se o documento é autêntico e se ainda é a versão em vigor. Só o dono reabre um mês fechado.
+      </p>
+    </div>
+  );
+}
+
+function Aviso({ children }: { children: React.ReactNode }) {
+  return <p className="rounded-lg border border-orange-700/30 bg-orange-50 px-3 py-2 text-sm text-orange-900">{children}</p>;
+}

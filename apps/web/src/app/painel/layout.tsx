@@ -70,6 +70,7 @@ export default async function LayoutPainel({ children }: { children: React.React
             { href: "/painel/tablets", rotulo: "Tablets", icone: "tablets" },
             { href: "/painel/banco-horas", rotulo: "Banco de horas", icone: "banco" },
             ...(["dono", "admin", "rh"].includes(empresa.perfil) ? ([{ href: "/painel/horas-extras", rotulo: "Horas extras", icone: "extras" }] as const) : []),
+            ...(["dono", "admin", "rh"].includes(empresa.perfil) ? ([{ href: "/painel/fechamento", rotulo: "Fechamento", icone: "fechamento" }] as const) : []),
             { href: "/painel/atestados", rotulo: "Atestados", icone: "atestados" },
             { href: "/painel/feriados", rotulo: "Feriados", icone: "feriados" },
             ...(["dono", "admin", "rh"].includes(empresa.perfil) ? ([{ href: "/painel/adequacao", rotulo: "Adequação EC 141", icone: "adequacao" }] as const) : []),
