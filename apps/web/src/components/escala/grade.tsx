@@ -6,7 +6,7 @@ import { alternarFolga } from "@/app/painel/escala/actions";
 import type { EstadoDia } from "@/lib/jornada/escala";
 
 export type DiaGrade = { data: string; dia: number; semana: string; domingo: boolean; feriado?: string };
-export type LinhaGrade = { id: string; nome: string; cargo: string; estados: EstadoDia[]; conforme: boolean; problemas: number };
+export type LinhaGrade = { id: string; nome: string; cargo: string; estados: EstadoDia[]; compensatorias?: boolean[]; conforme: boolean; problemas: number };
 
 /** Grade do mês: clique no dia de trabalho para marcar folga; clique na folga da escala para desmarcar. */
 export function GradeEscala({ dias, linhas, editavel }: { dias: DiaGrade[]; linhas: LinhaGrade[]; editavel: boolean }) {
@@ -78,7 +78,7 @@ export function GradeEscala({ dias, linhas, editavel }: { dias: DiaGrade[]; linh
                 {l.estados.map((e, i) => {
                   const d = dias[i];
                   const fundo = d.feriado ? "bg-violet-50" : d.domingo ? "bg-primary/5" : "";
-                  const rotulo = `${l.nome}, dia ${d.dia}: ${e === "trabalho" ? "trabalho" : e === "sem_jornada" ? "sem jornada" : e === "folga_fixa" ? "folga fixa da jornada" : "folga da escala"}`;
+                  const rotulo = `${l.nome}, dia ${d.dia}: ${e === "trabalho" ? "trabalho" : e === "sem_jornada" ? "sem jornada" : e === "folga_fixa" ? "folga fixa da jornada" : l.compensatorias?.[i] ? "folga compensatória" : "folga da escala"}`;
                   if (e === "folga_fixa" || e === "sem_jornada")
                     return (
                       <td key={d.data} className={`border-b border-border p-0.5 text-center ${fundo}`}>
@@ -88,6 +88,7 @@ export function GradeEscala({ dias, linhas, editavel }: { dias: DiaGrade[]; linh
                       </td>
                     );
                   const folga = e === "folga_escala";
+                  const compensatoria = folga && !!l.compensatorias?.[i];
                   return (
                     <td key={d.data} className={`border-b border-border p-0.5 text-center ${fundo}`}>
                       <button
@@ -101,7 +102,7 @@ export function GradeEscala({ dias, linhas, editavel }: { dias: DiaGrade[]; linh
                           folga ? "bg-primary text-on-primary" : "text-transparent hover:bg-muted hover:text-muted-foreground"
                         } ${editavel ? "cursor-pointer" : "cursor-default"}`}
                       >
-                        {salvando.has(`${l.id}|${i}`) ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : "F"}
+                        {salvando.has(`${l.id}|${i}`) ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : compensatoria ? "C" : "F"}
                       </button>
                     </td>
                   );

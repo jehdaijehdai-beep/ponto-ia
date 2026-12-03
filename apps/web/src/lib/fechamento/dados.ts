@@ -112,6 +112,17 @@ export async function carregarDadosFechamento(supabase: Supa, empresaId: string,
     ),
     supabase.from("funcionarios").select("id, nome, cpf_mascarado, cargo, filial_id, filiais(nome)").eq("empresa_id", empresaId).order("nome"),
   ]);
+  // Escala do mês (folgas da escala e compensações de repouso trabalhado), com a semana vizinha.
+  const escala = await todas<{ funcionario_id: string; data: string; compensa_data: string | null }>((de, ate) =>
+    supabase
+      .from("escala_folgas")
+      .select("funcionario_id, data, compensa_data")
+      .eq("empresa_id", empresaId)
+      .gte("data", new Date(Date.parse(`${primeiro}T12:00:00Z`) - 6 * 86400000).toISOString().slice(0, 10))
+      .lte("data", new Date(Date.parse(`${ultimo}T12:00:00Z`) + 6 * 86400000).toISOString().slice(0, 10))
+      .order("data")
+      .range(de, ate),
+  );
   if (!empresa) throw new Error("Empresa não encontrada.");
 
   const lista = (funcs ?? []) as unknown as { id: string; nome: string; cpf_mascarado: string; cargo: string | null; filial_id: string; filiais: { nome: string } | null }[];
@@ -149,12 +160,17 @@ export async function carregarDadosFechamento(supabase: Supa, empresaId: string,
     const horas = (lista: { tipo: string; hora: string }[] | undefined, tipo: string) =>
       (lista ?? []).filter((b) => b.tipo === tipo).map((b) => b.hora).join(" / ");
 
+    const escalaFunc = escala.filter((x) => x.funcionario_id === f.id);
+    const br = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
     const linhas: LinhaDia[] = dias.map((a) => {
       const b = porDia.get(a.data);
+      const compensadoPor = escalaFunc.find((x) => x.compensa_data === a.data)?.data;
+      const folgaEscala = escalaFunc.find((x) => x.data === a.data);
       const tr = doFunc.find((t) => t.data_inicio <= a.data && a.data <= t.data_fim);
       const fer = a.feriado ? feriadoDe(a.data) : undefined;
       const partes = [
-        fer ? `Feriado: ${fer}` : a.situacao === "repouso" && a.trabalhado_min === 0 ? "Folga" : "",
+        fer ? `Feriado: ${fer}` : a.situacao === "repouso" && a.trabalhado_min === 0 ? (folgaEscala?.compensa_data ? `Folga compensatória (trabalho em ${br(folgaEscala.compensa_data)})` : folgaEscala ? "Folga (escala)" : "Folga") : "",
+        compensadoPor ? `Trabalho em folga compensado pela folga de ${br(compensadoPor)}` : "",
         tr ? ROTULO_TRATAMENTO[tr.tipo] + (tr.dia_inteiro ? "" : ` (${Math.floor((tr.minutos ?? 0) / 60)}h${String((tr.minutos ?? 0) % 60).padStart(2, "0")})`) : "",
         !tr && a.falta === "injustificada" ? "Falta" : "",
         a.situacao === "incompleto" ? OCORRENCIA_SITUACAO.incompleto : "",

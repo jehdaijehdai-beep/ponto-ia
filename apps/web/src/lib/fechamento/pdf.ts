@@ -7,10 +7,10 @@ import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf
 import QRCode from "qrcode";
 import type { DadosFechamento, FuncionarioFechamento } from "./dados";
 
-const A4: [number, number] = [595.28, 841.89];
-const A4_DEITADO: [number, number] = [841.89, 595.28];
-const MARGEM = 40;
-const COR = { texto: rgb(0.06, 0.09, 0.16), suave: rgb(0.39, 0.45, 0.55), linha: rgb(0.85, 0.87, 0.9), fundo: rgb(0.95, 0.96, 0.97), destaque: rgb(0.13, 0.33, 0.62), alerta: rgb(0.6, 0.25, 0.05) };
+export const A4: [number, number] = [595.28, 841.89];
+export const A4_DEITADO: [number, number] = [841.89, 595.28];
+export const MARGEM = 40;
+export const COR = { texto: rgb(0.06, 0.09, 0.16), suave: rgb(0.39, 0.45, 0.55), linha: rgb(0.85, 0.87, 0.9), fundo: rgb(0.95, 0.96, 0.97), destaque: rgb(0.13, 0.33, 0.62), alerta: rgb(0.6, 0.25, 0.05) };
 
 export type OpcoesPdf = { codigo: string; urlValidacao: string; geradoEm: Date; versao: number };
 
@@ -30,9 +30,9 @@ export function nomeCompetencia(comp: string) {
 const diaCurto = (d: string) =>
   `${d.slice(8, 10)}/${d.slice(5, 7)} ${new Intl.DateTimeFormat("pt-BR", { weekday: "short", timeZone: "UTC" }).format(new Date(`${d}T12:00:00Z`)).replace(".", "")}`;
 
-type Coluna = { titulo: string; largura: number; alinhar?: "esq" | "dir"; semTraco?: boolean };
+export type Coluna = { titulo: string; largura: number; alinhar?: "esq" | "dir"; semTraco?: boolean };
 
-class Escritor {
+export class Escritor {
   doc: PDFDocument;
   normal!: PDFFont;
   negrito!: PDFFont;

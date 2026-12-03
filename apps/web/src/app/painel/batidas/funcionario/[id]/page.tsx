@@ -3,10 +3,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BotaoRecalcular } from "@/components/banco-horas/botao-recalcular";
+import { BotaoCompensar } from "@/components/escala/botao-compensar";
 import { CelulaBatidas } from "@/components/batidas/celula-batidas";
 import { ORDEM_TIPOS, TIPOS } from "@/components/quiosque/tipos";
 import { exigirPainel } from "@/lib/auth/dal";
-import { buscarBatidas, diaNoFuso, formatarDia, MES_REGEX, porTipo, type Batida } from "@/lib/batidas";
+import { buscarBatidas, diaNoFuso, formatarDia, MES_REGEX, porTipo, somarDias, type Batida } from "@/lib/batidas";
 import { apurarDia, totalizar, type ApuracaoDia } from "@/lib/jornada/apuracao";
 import { alertasFuncionamento, feriadosDaFilial, tratamentoDoDia, type HorarioFuncionamento } from "@/lib/jornada/calendario";
 import { ROTULO_LANCAMENTO } from "@/lib/jornada/banco";
@@ -92,8 +93,16 @@ export default async function PastaFuncionario({
   ]);
   const saldo = saldos[0] ?? { saldo_antigo_min: 0, saldo_novo_min: 0, saldo_total_min: 0, atualizado_em: null };
   const feriados = feriadosDaFilial(listaFeriados, f.filial_id);
-  const { data: escalaMes } = await supabase.from("escala_folgas").select("data").eq("funcionario_id", f.id).gte("data", primeiro).lte("data", ultimoDoMes);
+  // Escala da semana inteira (a compensação pode cair no mês vizinho, na mesma semana).
+  const { data: escalaMes } = await supabase
+    .from("escala_folgas")
+    .select("data, compensa_data")
+    .eq("funcionario_id", f.id)
+    .gte("data", somarDias(primeiro, -6))
+    .lte("data", somarDias(ultimoDoMes, 6));
   const folgasEscala = new Set((escalaMes ?? []).map((x) => x.data as string));
+  // repouso trabalhado → dia da folga que o compensa (mesma semana, sem dobra)
+  const compensacoes = new Map((escalaMes ?? []).filter((x) => x.compensa_data).map((x) => [x.compensa_data as string, x.data as string]));
 
   const porDia = new Map<string, Batida[]>();
   for (const b of batidas) {
@@ -116,10 +125,19 @@ export default async function PastaFuncionario({
     }
     const indice = (new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7; // seg = 0
     const marcacoes = (porDia.get(d) ?? []).map((b) => ({ tipo: b.tipo, minutos: minutosLocais(b.data_hora, b.fuso) }));
+    // Folga da escala = dia de repouso. Repouso/feriado compensado na semana vale como dia normal
+    // com o horário do dia que virou folga (sem dobra — Portaria MTE 2.041/2026 art. 5º §6º).
+    let jornadaDia = folgasEscala.has(d) ? null : j.dias[indice];
+    let ehFeriado = feriados.has(d);
+    const compensadoPor = compensacoes.get(d);
+    if ((!jornadaDia || ehFeriado) && compensadoPor) {
+      jornadaDia = j.dias[(new Date(`${compensadoPor}T12:00:00Z`).getUTCDay() + 6) % 7];
+      ehFeriado = false;
+    }
     const a = apurarDia({
-      jornadaDia: folgasEscala.has(d) ? null : j.dias[indice], // folga da escala = dia de repouso
+      jornadaDia,
       marcacoes,
-      ehFeriado: feriados.has(d),
+      ehFeriado,
       tratamento: tr,
       momento: d === hoje ? "hoje" : "passado",
       toleranciaMarcacaoMin: regras.tolerancia_marcacao_min,
@@ -141,11 +159,23 @@ export default async function PastaFuncionario({
         )
       : null;
   const alertasMes = dias.flatMap((d) => (apuracoes.get(d)?.alertas ?? []).map((texto) => ({ d, texto }))).reverse();
+  // Dias da mesma semana (seg–dom) que podem virar folga compensatória: dia de trabalho na jornada, sem folga e sem batida.
+  const podeEscalar = ["dono", "admin", "rh", "gestor"].includes(empresa.perfil);
+  const opcoesCompensacao = (rep: string) => {
+    const seg = somarDias(rep, -((new Date(`${rep}T12:00:00Z`).getUTCDay() + 6) % 7));
+    return Array.from({ length: 7 }, (_, k) => somarDias(seg, k)).filter((d) => {
+      const j = jornadaVigente(jornadas, d);
+      return d !== rep && !!j?.dias[(new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7] && !folgasEscala.has(d) && !feriados.has(d) && !(porDia.get(d)?.length);
+    }).map((d) => ({ data: d, rotulo: formatarDia(d, { weekday: "long", day: "2-digit", month: "2-digit" }) }));
+  };
   const semJornada = jornadas.length === 0;
   // Feriados e atestados/abonos do mês, para a lista abaixo da tabela.
   const ocorrencias = [
     ...[...feriados].filter(([d]) => d >= primeiro && d <= ultimoDoMes).map(([d, texto]) => ({ d, texto: `Feriado: ${texto}` })),
     ...[...tratamentosDia].map(([d, texto]) => ({ d, texto })),
+    ...[...compensacoes]
+      .filter(([rep]) => rep >= primeiro && rep <= ultimoDoMes)
+      .map(([rep, folga]) => ({ d: rep, texto: `Trabalho no repouso compensado pela folga de ${formatarDia(folga, { day: "2-digit", month: "2-digit" })} (sem dobra)` })),
   ].sort((x, y) => x.d.localeCompare(y.d));
 
   const nomeMes = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${primeiro}T12:00:00Z`));
@@ -375,7 +405,12 @@ export default async function PastaFuncionario({
             {alertasMes.map(({ d, texto }, i) => (
               <li key={i} className="flex gap-2">
                 <span className="w-12 shrink-0 font-semibold tabular-nums">{formatarDia(d, { day: "2-digit", month: "2-digit" })}</span>
-                <span className="text-muted-foreground">{texto}</span>
+                <span className="flex min-w-0 flex-col gap-1.5 text-muted-foreground">
+                  {texto}
+                  {podeEscalar && !fechamento && texto.startsWith("Trabalho em") && !compensacoes.has(d) && (
+                    <BotaoCompensar funcionario={f.id} dataRepouso={d} opcoes={opcoesCompensacao(d)} />
+                  )}
+                </span>
               </li>
             ))}
           </ul>

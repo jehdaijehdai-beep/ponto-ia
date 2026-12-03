@@ -1,6 +1,7 @@
 import { AlertTriangle, CalendarRange, CheckCircle2, ChevronLeft, ChevronRight, Lock } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AcoesGerador } from "@/components/escala/acoes-gerador";
 import { GradeEscala, type DiaGrade, type LinhaGrade } from "@/components/escala/grade";
 import { exigirPerfil, OPERAM } from "@/lib/auth/dal";
 import { diaNoFuso, MES_REGEX, somarDias } from "@/lib/batidas";
@@ -36,7 +37,7 @@ export default async function PaginaEscala({ searchParams }: { searchParams: Pro
     supabase.from("funcionarios").select("id, nome, cargo").eq("empresa_id", empresa.empresa_id).eq("filial_id", filial?.id ?? "").eq("ativo", true).order("nome"),
     carregarJornadas(supabase, empresa.empresa_id),
     carregarRegras(supabase, empresa.empresa_id),
-    supabase.from("escala_folgas").select("funcionario_id, data").eq("empresa_id", empresa.empresa_id).gte("data", desde).lte("data", ultimo),
+    supabase.from("escala_folgas").select("funcionario_id, data, compensa_data").eq("empresa_id", empresa.empresa_id).gte("data", desde).lte("data", ultimo),
     carregarFeriados(supabase, primeiro, ultimo),
     supabase.from("fechamentos_mensais").select("id").eq("empresa_id", empresa.empresa_id).eq("competencia", primeiro).eq("status", "fechado").maybeSingle(),
   ]);
@@ -52,6 +53,7 @@ export default async function PaginaEscala({ searchParams }: { searchParams: Pro
     const js = jornadas.filter((j) => j.funcionario_id === f.id);
     const escala = new Set((folgas ?? []).filter((x) => x.funcionario_id === f.id).map((x) => x.data as string));
     const estados = dias.map((d) => estadoDoDia(js, escala, d.data));
+    const compensatorias = dias.map((d) => (folgas ?? []).some((x) => x.funcionario_id === f.id && x.data === d.data && x.compensa_data));
     const todasFolgas = new Set<string>();
     for (let d = desde; d <= ultimo; d = somarDias(d, 1)) {
       const e = estadoDoDia(js, escala, d);
@@ -61,7 +63,7 @@ export default async function PaginaEscala({ searchParams }: { searchParams: Pro
     const c = semJornada ? null : conferirEscala({ ano, mes: m, folgas: todasFolgas, atividade: regras.atividade, regimeCompensatorioCct: regras.regime_compensatorio_cct });
     if (c && (c.erros.length || c.alertas.length)) conferencias.push({ nome: f.nome, erros: c.erros, alertas: c.alertas });
     if (semJornada) conferencias.push({ nome: f.nome, erros: ["Sem jornada cadastrada: cadastre a jornada para montar a escala."], alertas: [] });
-    return { id: f.id, nome: f.nome, cargo: f.cargo ?? "", estados, conforme: !!c && c.conforme, problemas: semJornada ? 1 : (c?.erros.length ?? 0) };
+    return { id: f.id, nome: f.nome, cargo: f.cargo ?? "", estados, compensatorias, conforme: !!c && c.conforme, problemas: semJornada ? 1 : (c?.erros.length ?? 0) };
   });
   const nomeMes = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${primeiro}T12:00:00Z`));
   const qs = (novoMes: string) => `?mes=${novoMes}${filial ? `&filial=${filial.id}` : ""}`;
@@ -130,6 +132,8 @@ export default async function PaginaEscala({ searchParams }: { searchParams: Pro
           <span className="size-5 rounded bg-violet-50" /> feriado
         </span>
       </p>
+
+      {filial && <AcoesGerador filial={filial.id} mes={mes} podeGerar={!fechado && mes >= mesAtual && linhas.length > 0} />}
 
       {linhas.length ? (
         <GradeEscala dias={dias} linhas={linhas} editavel={!fechado} />
