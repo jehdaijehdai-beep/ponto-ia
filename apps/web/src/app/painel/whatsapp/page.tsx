@@ -1,6 +1,6 @@
 import { AlertTriangle, MessageCircle } from "lucide-react";
 import type { Metadata } from "next";
-import { Conexao, EnviarTeste, FormConfiguracao } from "@/components/whatsapp/painel";
+import { Conexao, EnviarTeste, FormConfiguracao, FormOpcoes } from "@/components/whatsapp/painel";
 import { exigirPerfil, PODE_GERENCIAR } from "@/lib/auth/dal";
 import { mascararNumero } from "@/lib/whatsapp/provedor";
 
@@ -15,14 +15,21 @@ const STATUS: Record<string, { rotulo: string; classe: string }> = {
   falhou: { rotulo: "Falhou", classe: "bg-red-50 text-red-800" },
   cancelado: { rotulo: "Cancelado", classe: "bg-muted text-muted-foreground" },
 };
-const ROTULO_TIPO: Record<string, string> = { teste: "Teste" };
+const ROTULO_TIPO: Record<string, string> = {
+  teste: "Teste",
+  batida: "Cartão da batida",
+  folga_amanha: "Lembrete de folga",
+  folga_trabalhada: "Batida em dia de folga",
+  alerta_extra: "Limite de hora extra",
+  batida_dono: "Batida (aviso ao responsável)",
+};
 const quando = (iso: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(iso));
 
 /** Configuração do WhatsApp da empresa (UAZAPI), conexão por QR Code, teste e histórico de envios. */
 export default async function PaginaWhatsApp() {
   const { supabase, empresa } = await exigirPerfil(PODE_GERENCIAR);
   const [{ data: cfg }, { data: msgs }] = await Promise.all([
-    supabase.from("whatsapp_config").select("servidor_url, status, numero").eq("empresa_id", empresa.empresa_id).maybeSingle(),
+    supabase.from("whatsapp_config").select("servidor_url, status, numero, cartao_funcionario, lembrete_folga, aviso_folga").eq("empresa_id", empresa.empresa_id).maybeSingle(),
     supabase.from("whatsapp_mensagens").select("id, destino, tipo, status, tentativas, erro, criado_em").eq("empresa_id", empresa.empresa_id).order("id", { ascending: false }).limit(50),
   ]);
 
@@ -68,6 +75,15 @@ export default async function PaginaWhatsApp() {
             3. Mensagem de teste
           </h2>
           <EnviarTeste />
+        </section>
+      )}
+
+      {cfg && (
+        <section aria-labelledby="t-opcoes" className="rounded-xl border border-border bg-card p-5">
+          <h2 id="t-opcoes" className="mb-4 text-lg font-semibold">
+            {cfg.status === "conectado" ? "4" : "3"}. Mensagens automáticas
+          </h2>
+          <FormOpcoes cartao={cfg.cartao_funcionario} lembrete={cfg.lembrete_folga} aviso={cfg.aviso_folga} />
         </section>
       )}
 

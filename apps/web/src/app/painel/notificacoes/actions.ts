@@ -61,6 +61,17 @@ const esquemaPreferencias = z
     ocultar_nome: z.enum(["sim", "nao"]),
     silencio_inicio: hora,
     silencio_fim: hora,
+    whatsapp_numero: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => {
+        const d = (v ?? "").replace(/\D/g, "");
+        return d ? (d.length <= 11 ? `55${d}` : d) : null;
+      })
+      .refine((v) => v === null || /^55[1-9][0-9][0-9]{8,9}$/.test(v), "WhatsApp inválido. Use DDD + número (ex.: 85 99999-9999)."),
+    whatsapp_alertas: z.enum(["sim", "nao"]).optional(),
+    whatsapp_batidas: z.enum(["sim", "nao"]).optional(),
   })
   .refine((d) => (d.silencio_inicio === null) === (d.silencio_fim === null), "Preencha o início e o fim do horário de silêncio.");
 
@@ -77,6 +88,9 @@ export async function salvarPreferencias(_anterior: EstadoNotificacao, formData:
     ocultar_nome: dados.data.ocultar_nome === "sim",
     silencio_inicio: dados.data.silencio_inicio,
     silencio_fim: dados.data.silencio_fim,
+    whatsapp_numero: dados.data.whatsapp_numero,
+    whatsapp_alertas: dados.data.whatsapp_alertas !== "nao",
+    whatsapp_batidas: dados.data.whatsapp_batidas === "sim",
   });
   if (error) return { erro: "Não foi possível salvar." };
   revalidatePath("/painel/notificacoes");

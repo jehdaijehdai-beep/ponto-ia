@@ -2,7 +2,7 @@
 
 import { Loader2, Plug, QrCode, Send, Unplug } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
-import { conectar, consultarStatus, desconectar, enviarTeste, salvarConfiguracao, type EstadoWhatsApp } from "@/app/painel/whatsapp/actions";
+import { conectar, consultarStatus, desconectar, enviarTeste, salvarConfiguracao, salvarOpcoes, type EstadoWhatsApp } from "@/app/painel/whatsapp/actions";
 import { Aviso } from "@/components/ui/aviso";
 import { Botao } from "@/components/ui/botao";
 import { Campo } from "@/components/ui/campo";
@@ -98,5 +98,35 @@ export function EnviarTeste() {
         </Botao>
       </div>
     </div>
+  );
+}
+
+export function FormOpcoes({ cartao, lembrete, aviso }: { cartao: boolean; lembrete: boolean; aviso: boolean }) {
+  const { estado, onSubmit, pendente } = useAcaoFormulario<EstadoWhatsApp>(salvarOpcoes, {});
+  const [v, setV] = useState({ cartao, lembrete, aviso });
+  const opcoes = [
+    ["cartao", "Cartão da batida para o funcionário", "A cada batida: horário, filial, próxima folga, saldo do banco de horas e link do comprovante. Na saída, o resumo do dia."],
+    ["lembrete", "Lembrete na véspera da folga", "Às 18h do dia anterior: “Amanhã é sua folga”."],
+    ["aviso", "Avisar quando alguém bater ponto em dia de folga", "Vai para quem cadastrou o WhatsApp em Notificações (e o funcionário vê o aviso no cartão)."],
+  ] as const;
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-3" noValidate>
+      {estado.erro && <Aviso tipo="erro">{estado.erro}</Aviso>}
+      {estado.sucesso && <Aviso tipo="sucesso">{estado.sucesso}</Aviso>}
+      {opcoes.map(([nome, titulo, descricao]) => (
+        <label key={nome} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border px-3 py-2.5">
+          <input type="checkbox" checked={v[nome]} onChange={(e) => setV((a) => ({ ...a, [nome]: e.target.checked }))} className="mt-1 size-5 shrink-0 accent-[var(--marca)]" />
+          <input type="hidden" name={nome} value={v[nome] ? "sim" : "nao"} />
+          <span>
+            <span className="block text-sm font-semibold">{titulo}</span>
+            <span className="block text-sm text-muted-foreground">{descricao}</span>
+          </span>
+        </label>
+      ))}
+      <Botao type="submit" carregando={pendente} textoCarregando="Salvando…" className="w-full sm:w-fit">
+        Salvar opções
+      </Botao>
+      <p className="text-xs text-muted-foreground">Só recebem mensagens os funcionários que autorizaram (no cadastro de cada um).</p>
+    </form>
   );
 }

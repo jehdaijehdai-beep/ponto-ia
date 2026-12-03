@@ -18,7 +18,7 @@ export default async function PaginaNotificacoes() {
       .order("criado_em", { ascending: false }),
     supabase
       .from("preferencias_notificacao")
-      .select("batidas, alertas_extra, ocultar_nome, silencio_inicio, silencio_fim")
+      .select("batidas, alertas_extra, ocultar_nome, silencio_inicio, silencio_fim, whatsapp_numero, whatsapp_alertas, whatsapp_batidas")
       .eq("empresa_id", empresa.empresa_id)
       .maybeSingle(),
   ]);
@@ -53,6 +53,9 @@ export default async function PaginaNotificacoes() {
               inicial={{
                 batidas: prefs?.batidas ?? true,
                 alertas_extra: prefs?.alertas_extra ?? true,
+                whatsapp_numero: prefs?.whatsapp_numero ?? null,
+                whatsapp_alertas: prefs?.whatsapp_alertas ?? true,
+                whatsapp_batidas: prefs?.whatsapp_batidas ?? false,
                 ocultar_nome: prefs?.ocultar_nome ?? false,
                 silencio_inicio: hhmm(prefs?.silencio_inicio),
                 silencio_fim: hhmm(prefs?.silencio_fim),

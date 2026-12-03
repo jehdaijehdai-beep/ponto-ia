@@ -92,3 +92,17 @@ export async function enviarTeste(numero: string): Promise<EstadoWhatsApp> {
   revalidatePath("/painel/whatsapp");
   return { sucesso: "Mensagem de teste enviada para a fila. Acompanhe o status no histórico abaixo." };
 }
+
+/** Liga/desliga cada tipo de mensagem automática da empresa. */
+export async function salvarOpcoes(_a: EstadoWhatsApp, formData: FormData): Promise<EstadoWhatsApp> {
+  const { supabase, empresa } = await exigirPerfil(PODE_GERENCIAR);
+  const { error } = await supabase.rpc("salvar_opcoes_whatsapp", {
+    p_empresa: empresa.empresa_id,
+    p_cartao: formData.get("cartao") === "sim",
+    p_lembrete: formData.get("lembrete") === "sim",
+    p_aviso: formData.get("aviso") === "sim",
+  });
+  if (error) return { erro: msg(error, "Não foi possível salvar.") };
+  revalidatePath("/painel/whatsapp");
+  return { sucesso: "Opções salvas." };
+}

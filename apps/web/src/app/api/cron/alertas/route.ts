@@ -1,5 +1,7 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { notificarAlertasExtra } from "@/lib/push";
+import { enfileirarAlertasExtraWhatsapp } from "@/lib/whatsapp/mensagens";
+import { processarFila } from "@/lib/whatsapp/servidor";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 
 /**
@@ -13,6 +15,9 @@ export async function POST(req: Request) {
   const admin = criarClienteAdmin();
   const { data: valido } = await admin.rpc("cron_token_valido", { p_token: token });
   if (valido !== true) return NextResponse.json({ erro: "não autorizado" }, { status: 401 });
+  // WhatsApp primeiro (o envio por push marca o alerta como enviado), depois o push de sempre.
+  await enfileirarAlertasExtraWhatsapp();
   const enviados = await notificarAlertasExtra();
+  after(() => processarFila().catch(() => undefined));
   return NextResponse.json({ enviados }, { headers: { "Cache-Control": "no-store" } });
 }
