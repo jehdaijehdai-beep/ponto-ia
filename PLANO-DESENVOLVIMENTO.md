@@ -475,6 +475,10 @@ Além das tabelas da seção 7 do prompt:
 - [x] **Parte 1 (03/12/2026):** fechamento mensal — recalcula e trava a competência (apuração, banco de horas, atestados, feriados e jornada bloqueados; correção como ajuste no mês seguinte; só o dono reabre, com motivo), PDF (capa com código de verificação + QR, resumo geral, tabela por funcionário, espelho individual com assinatura, pendências) e planilha CSV para Excel, guardados em armazenamento privado com versões; verificação pública em `/fechamento/<código>` (válido / substituído / mês reaberto + SHA-256). Sem e-mail.
 - [x] Parte 2 (03/12/2026): perfil **Contador** — somente leitura com 2FA (fechamentos/PDF/planilha, batidas, banco de horas, horas extras com valores, feriados); sem acesso a selfies, fotos de cadastro, termos de imagem, documentos de atestado, equipe e auditoria; não recebe notificações; não confere fotos; um contador atende várias empresas pelo "Trocar empresa".
 
+### Fase 4 dos diferenciais (Módulo B) ⭐ em andamento
+- [x] **Parte 1 (03/12/2026):** escala de folgas — grade do mês por filial (toque para marcar/tirar folga, vários toques seguidos), folga fixa da jornada × folga da escala, conferência por funcionário (1 folga/semana até 15/12/2026 e 2 depois — regra pela data; máx. 6 dias seguidos contando o mês anterior; domingos 1x/3 semanas no comércio, 1x/4 nas demais; mesmo gabarito da skill), apuração e aviso de hora extra respeitam a folga da escala, mês fechado trava a escala, gestor da filial monta a escala, contador não acessa.
+- [ ] Parte 2: gerador automático de escala, quadro mensal de revezamento dos domingos (PDF para a fiscalização) e folga compensatória na mesma semana (sem dobra).
+
 ### Etapa 2 — Motor de cálculo e espelho (5–6 semanas)
 - [ ] `calc-engine` com testes (tolerância, intervalo, interjornada, extras, noturno com hora reduzida, virada de dia, 12x36, feriados, banco de horas).
 - [ ] Tratamentos/abonos com anexo e histórico; fluxo de aprovação.

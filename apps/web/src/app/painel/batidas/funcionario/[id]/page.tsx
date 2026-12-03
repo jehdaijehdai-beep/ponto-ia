@@ -92,6 +92,8 @@ export default async function PastaFuncionario({
   ]);
   const saldo = saldos[0] ?? { saldo_antigo_min: 0, saldo_novo_min: 0, saldo_total_min: 0, atualizado_em: null };
   const feriados = feriadosDaFilial(listaFeriados, f.filial_id);
+  const { data: escalaMes } = await supabase.from("escala_folgas").select("data").eq("funcionario_id", f.id).gte("data", primeiro).lte("data", ultimoDoMes);
+  const folgasEscala = new Set((escalaMes ?? []).map((x) => x.data as string));
 
   const porDia = new Map<string, Batida[]>();
   for (const b of batidas) {
@@ -115,7 +117,7 @@ export default async function PastaFuncionario({
     const indice = (new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7; // seg = 0
     const marcacoes = (porDia.get(d) ?? []).map((b) => ({ tipo: b.tipo, minutos: minutosLocais(b.data_hora, b.fuso) }));
     const a = apurarDia({
-      jornadaDia: j.dias[indice],
+      jornadaDia: folgasEscala.has(d) ? null : j.dias[indice], // folga da escala = dia de repouso
       marcacoes,
       ehFeriado: feriados.has(d),
       tratamento: tr,
