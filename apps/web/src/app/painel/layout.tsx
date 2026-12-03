@@ -5,7 +5,17 @@ import { NavPainel } from "@/components/painel/nav-painel";
 import { exigirPainel, PODE_GERENCIAR } from "@/lib/auth/dal";
 import { obterBranding } from "@/lib/branding";
 
-const ROTULO_PERFIL = { dono: "Dono", admin: "Administrador", rh: "RH", gestor: "Gestor" } as const;
+const ROTULO_PERFIL = { dono: "Dono", admin: "Administrador", rh: "RH", gestor: "Gestor", contador: "Contador" } as const;
+
+/** Contador: só consulta (fechamentos, batidas e relatórios). */
+const MENU_CONTADOR = [
+  { href: "/painel", rotulo: "Visão geral", icone: "visao" },
+  { href: "/painel/fechamento", rotulo: "Fechamento", icone: "fechamento" },
+  { href: "/painel/batidas", rotulo: "Batidas", icone: "batidas" },
+  { href: "/painel/banco-horas", rotulo: "Banco de horas", icone: "banco" },
+  { href: "/painel/horas-extras", rotulo: "Horas extras", icone: "extras" },
+  { href: "/painel/feriados", rotulo: "Feriados", icone: "feriados" },
+] as const;
 
 export default async function LayoutPainel({ children }: { children: React.ReactNode }) {
   const { empresa, empresas, email } = await exigirPainel();
@@ -63,7 +73,7 @@ export default async function LayoutPainel({ children }: { children: React.React
       </header>
       <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-8">
         <NavPainel
-          itens={[
+          itens={empresa.perfil === "contador" ? MENU_CONTADOR : [
             { href: "/painel", rotulo: "Visão geral", icone: "visao" },
             { href: "/painel/batidas", rotulo: "Batidas", icone: "batidas" },
             { href: "/painel/funcionarios", rotulo: "Funcionários", icone: "funcionarios" },

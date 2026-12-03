@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import { AtivarNotificacoes } from "@/components/notificacoes/ativar";
 import { PreferenciasNotificacao } from "@/components/notificacoes/preferencias";
 import { Aviso } from "@/components/ui/aviso";
-import { exigirPainel } from "@/lib/auth/dal";
+import { exigirPerfil, OPERAM } from "@/lib/auth/dal";
 import { publicEnv } from "@/lib/env";
 import { pushConfigurado } from "@/lib/push";
 
 export const metadata: Metadata = { title: "Notificações" };
 
 export default async function PaginaNotificacoes() {
-  const { supabase, empresa } = await exigirPainel();
+  const { supabase, empresa } = await exigirPerfil(OPERAM);
   const [{ data: aparelhos }, { data: prefs }] = await Promise.all([
     supabase
       .from("inscricoes_push")

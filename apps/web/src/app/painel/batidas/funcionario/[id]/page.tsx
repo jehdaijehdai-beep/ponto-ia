@@ -78,6 +78,7 @@ export default async function PastaFuncionario({
   const ultimoDoMes = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).toISOString().slice(0, 10);
   const ultimo = ultimoDoMes > hoje ? hoje : ultimoDoMes;
   const gere = ["dono", "admin", "rh"].includes(empresa.perfil);
+  const veValores = gere || empresa.perfil === "contador";
   const [batidas, jornadas, regras, listaFeriados, tratamentos, saldos, extrato, salarios, { data: fechamento }] = await Promise.all([
     buscarBatidas(supabase, empresa.empresa_id, { de: primeiro, ate: ultimo, funcionarioId: f.id }),
     carregarJornadas(supabase, empresa.empresa_id, f.id),
@@ -86,7 +87,7 @@ export default async function PastaFuncionario({
     carregarTratamentos(supabase, empresa.empresa_id, { funcionarioId: f.id, de: primeiro, ate: ultimoDoMes }),
     carregarSaldos(supabase, empresa.empresa_id, f.id),
     carregarExtrato(supabase, f.id, primeiro, ultimoDoMes),
-    gere ? carregarRemuneracoes(supabase, empresa.empresa_id, f.id) : Promise.resolve([]),
+    veValores ? carregarRemuneracoes(supabase, empresa.empresa_id, f.id) : Promise.resolve([]),
     supabase.from("fechamentos_mensais").select("status, fechado_em").eq("empresa_id", empresa.empresa_id).eq("competencia", primeiro).eq("status", "fechado").maybeSingle(),
   ]);
   const saldo = saldos[0] ?? { saldo_antigo_min: 0, saldo_novo_min: 0, saldo_total_min: 0, atualizado_em: null };
@@ -129,7 +130,7 @@ export default async function PastaFuncionario({
   const totais = totalizar(apuradas);
   // Custo estimado das extras do mês (só quem vê salário; dias encerrados).
   const custo =
-    gere && salarios.length
+    veValores && salarios.length
       ? custoPeriodo(
           [...apuracoes].filter(([d, a]) => a && d !== hoje).map(([d, a]) => ({ data: d, extraMin: a!.extraMin, extraRepousoMin: a!.extraRepousoMin, noturnoMin: a!.noturnoMin })),
           extrato,
@@ -166,12 +167,14 @@ export default async function PastaFuncionario({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href={`/painel/atestados?funcionario=${f.id}`}
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-semibold hover:bg-muted"
-          >
-            <FilePlus2 className="size-4" aria-hidden="true" /> Atestado ou abono
-          </Link>
+          {empresa.perfil !== "contador" && (
+            <Link
+              href={`/painel/atestados?funcionario=${f.id}`}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-semibold hover:bg-muted"
+            >
+              <FilePlus2 className="size-4" aria-hidden="true" /> Atestado ou abono
+            </Link>
+          )}
           <Link href={`?mes=${mesVizinho(mes, -1)}`} aria-label="Mês anterior" className="flex size-11 items-center justify-center rounded-lg border border-border bg-card hover:bg-muted">
             <ChevronLeft className="size-5" aria-hidden="true" />
           </Link>

@@ -44,7 +44,7 @@ export default async function PaginaPainel() {
       valor: String(totalFuncionarios),
       nota: "ativos",
       icone: Users,
-      href: "/painel/funcionarios",
+      href: empresa.perfil === "contador" ? null : "/painel/funcionarios",
       destaque: "",
     },
     {
@@ -52,7 +52,7 @@ export default async function PaginaPainel() {
       valor: String(totalTablets),
       nota: totalTablets === 0 ? "nenhum conectado" : tabletsOnline === totalTablets ? "todos online" : `${totalTablets - tabletsOnline} sem sinal`,
       icone: Tablet,
-      href: "/painel/tablets",
+      href: empresa.perfil === "contador" ? null : "/painel/tablets",
       destaque: totalTablets > tabletsOnline ? "text-orange-900" : "",
     },
     {

@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { exigirPerfil } from "@/lib/auth/dal";
+import { exigirPerfil, VEEM_RELATORIOS } from "@/lib/auth/dal";
 
 /** Baixa o PDF ou a planilha de um fechamento: confere o acesso, registra (LGPD) e redireciona para um link de 60 s. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string; tipo: string }> }) {
   const { id, tipo } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id) || (tipo !== "pdf" && tipo !== "csv")) return new NextResponse("Não encontrado.", { status: 404 });
-  const { supabase, empresa, usuarioId } = await exigirPerfil(["dono", "admin", "rh"]);
+  const { supabase, empresa, usuarioId } = await exigirPerfil(VEEM_RELATORIOS);
   const { data: d } = await supabase
     .from("fechamentos_documentos")
     .select("id, versao, pdf_path, csv_path, fechamentos_mensais(competencia)")

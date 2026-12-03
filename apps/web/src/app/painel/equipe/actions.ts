@@ -9,7 +9,7 @@ import { criarClienteAdmin } from "@/lib/supabase/admin";
 
 export type EstadoEquipe = { erro?: string; sucesso?: string };
 
-const perfis = z.enum(["dono", "admin", "rh", "gestor"]);
+const perfis = z.enum(["dono", "admin", "rh", "gestor", "contador"]);
 
 const esquemaConvite = z.object({
   nome: z.string().trim().min(2, "Informe o nome.").max(120),

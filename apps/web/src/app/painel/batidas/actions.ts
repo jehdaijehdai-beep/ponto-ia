@@ -19,6 +19,7 @@ export type FotoBatida = {
  */
 export async function verFotoBatida(marcacaoId: string): Promise<FotoBatida> {
   const { supabase, empresa, usuarioId } = await exigirPainel();
+  if (empresa.perfil === "contador") return { erro: "O perfil Contador não vê as fotos das batidas (LGPD)." };
   const id = z.uuid().safeParse(marcacaoId);
   if (!id.success) return { erro: "Batida inválida." };
 

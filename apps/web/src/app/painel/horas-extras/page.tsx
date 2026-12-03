@@ -1,7 +1,7 @@
 import { AlertTriangle, Banknote, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { exigirPerfil } from "@/lib/auth/dal";
+import { exigirPerfil, VEEM_RELATORIOS } from "@/lib/auth/dal";
 import { diaNoFuso, MES_REGEX } from "@/lib/batidas";
 import { custoPeriodo, type CustoPeriodo } from "@/lib/jornada/custos";
 import { formatarMinutos, formatarReais } from "@/lib/jornada/regras";
@@ -16,7 +16,7 @@ function mesVizinho(mes: string, n: number) {
 
 /** Horas extras do mês e custo estimado em R$ (dias já encerrados). Só dono/admin/RH: usa o salário. */
 export default async function PaginaHorasExtras({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
-  const { supabase, empresa } = await exigirPerfil(["dono", "admin", "rh"]);
+  const { supabase, empresa } = await exigirPerfil(VEEM_RELATORIOS);
   const mesAtual = diaNoFuso(new Date()).slice(0, 7);
   const { mes: mesParam } = await searchParams;
   const mes = mesParam && MES_REGEX.test(mesParam) && mesParam <= mesAtual ? mesParam : mesAtual;

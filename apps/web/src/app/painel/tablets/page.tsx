@@ -1,7 +1,7 @@
 import { Tablet, WifiOff } from "lucide-react";
 import type { Metadata } from "next";
 import { FormCodigoTablet } from "@/components/tablets/form-codigo";
-import { exigirPainel, PODE_GERENCIAR } from "@/lib/auth/dal";
+import { exigirPerfil, OPERAM, PODE_GERENCIAR } from "@/lib/auth/dal";
 import { obterOrigem } from "@/lib/origem";
 import { revogarTablet } from "./actions";
 
@@ -11,7 +11,7 @@ const formato = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle
 const OFFLINE_MS = 10 * 60_000;
 
 export default async function PaginaTablets() {
-  const { supabase, empresa } = await exigirPainel();
+  const { supabase, empresa } = await exigirPerfil(OPERAM);
   const podeGerenciar = PODE_GERENCIAR.includes(empresa.perfil);
 
   const [{ data: tablets }, { data: filiais }] = await Promise.all([

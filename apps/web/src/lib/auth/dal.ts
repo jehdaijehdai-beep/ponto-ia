@@ -91,6 +91,10 @@ export async function exigirPainel() {
 }
 
 export const PODE_GERENCIAR: PerfilUsuario[] = ["dono", "admin"];
+/** Quem opera o ponto no dia a dia (todos menos o contador, que só consulta). */
+export const OPERAM: PerfilUsuario[] = ["dono", "admin", "rh", "gestor"];
+/** Quem vê relatórios com valores e fechamentos. */
+export const VEEM_RELATORIOS: PerfilUsuario[] = ["dono", "admin", "rh", "contador"];
 
 /** Exige um dos perfis na empresa ativa (com 2FA, já garantido por exigirPainel). */
 export async function exigirPerfil(perfis: PerfilUsuario[]) {

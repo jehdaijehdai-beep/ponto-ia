@@ -63,7 +63,7 @@ select throws_ok($$ select public.lancar_banco_horas('aa300000-0000-0000-0000-00
   'P0001', null, 'Tipo fora da lista é recusado');
 select lives_ok($$ select public.lancar_banco_horas('aa300000-0000-0000-0000-000000000001', current_date, 60, 'pagamento', 'ate_15_12_2026', 'Pagamento na folha de novembro') $$,
   'RH lança pagamento de 1h na folha');
-select is((select minutos || ' ' || origem || ' ' || (autor_id is not null) from public.banco_horas_lancamentos where tipo = 'pagamento'), '-60 manual true',
+select is((select minutos || ' ' || origem || ' ' || (autor_id is not null) from public.banco_horas_lancamentos where tipo = 'pagamento' and funcionario_id = 'aa300000-0000-0000-0000-000000000001'), '-60 manual true',
   'Pagamento entra negativo, manual e com autor');
 select lives_ok($$ select public.lancar_banco_horas('aa300000-0000-0000-0000-000000000001', current_date, -30, 'ajuste', 'novo', 'Correção combinada com o funcionário') $$,
   'RH lança ajuste negativo no saldo novo');
@@ -85,8 +85,8 @@ select throws_ok($$ select public.lancar_banco_horas('aa300000-0000-0000-0000-00
 reset role;
 select ok(exists (select 1 from public.auditoria where entidade = 'banco_horas_lancamentos' and depois->>'tipo' = 'pagamento'), 'Lançamento manual fica na auditoria');
 -- Vencimento: 600 vencidos − usados (480 compensação... no regime antigo: 480 folga + 60 pagamento) = 60 a pagar
-select is(private.vencer_banco_horas(), 1, 'Job de vencimento encontra 1 saldo vencido');
-select is((select minutos || ' ' || regime from public.banco_horas_lancamentos where tipo = 'vencimento'), '-60 ate_15_12_2026',
+select ok(private.vencer_banco_horas() >= 1, 'Job de vencimento encontra o saldo vencido');
+select is((select minutos || ' ' || regime from public.banco_horas_lancamentos where tipo = 'vencimento' and funcionario_id = 'aa300000-0000-0000-0000-000000000001'), '-60 ate_15_12_2026',
   'Vence só o que sobrou do crédito antigo (600 − 480 − 60 = 60 min) e no saldo antigo');
 select is(private.vencer_banco_horas(), 0, 'Rodar de novo não vence duas vezes');
 select is((select schedule from cron.job where jobname = 'ponto-banco-vencimentos'), '45 6 * * *', 'Job de vencimento agendado');

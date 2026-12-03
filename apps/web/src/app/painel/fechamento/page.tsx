@@ -2,7 +2,7 @@ import { FileCheck2, FileSpreadsheet, FileText, Lock, ShieldCheck } from "lucide
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BotaoFechar, BotaoGerarNovamente, BotaoReabrir } from "@/components/fechamento/acoes";
-import { exigirPerfil } from "@/lib/auth/dal";
+import { exigirPerfil, VEEM_RELATORIOS } from "@/lib/auth/dal";
 import { diaNoFuso } from "@/lib/batidas";
 import { nomeCompetencia } from "@/lib/fechamento/pdf";
 
@@ -15,7 +15,7 @@ const quando = (iso: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "s
 
 /** Fechamento mensal: trava o mês e gera o PDF + planilha para a contabilidade (sem e-mail: baixar e guardar). */
 export default async function PaginaFechamento() {
-  const { supabase, empresa } = await exigirPerfil(["dono", "admin", "rh"]);
+  const { supabase, empresa } = await exigirPerfil(VEEM_RELATORIOS);
   const hoje = diaNoFuso(new Date());
   const mesAtual = hoje.slice(0, 7);
   const meses = Array.from({ length: 7 }, (_, i) => {
@@ -33,6 +33,7 @@ export default async function PaginaFechamento() {
   const porMes = new Map(((fechs ?? []) as Fechamento[]).map((f) => [f.competencia.slice(0, 7), f]));
   const docAtual = (fid: string) => ((docs ?? []) as Documento[]).find((d) => d.fechamento_id === fid);
   const ehDono = empresa.perfil === "dono";
+  const somenteLeitura = empresa.perfil === "contador";
 
   return (
     <div className="flex flex-col gap-5">
@@ -42,7 +43,9 @@ export default async function PaginaFechamento() {
         </span>
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Fechamento do mês</h1>
-          <p className="text-muted-foreground">Trava o mês e gera o PDF e a planilha para a contabilidade. Os arquivos ficam guardados aqui para baixar quando quiser.</p>
+          <p className="text-muted-foreground">
+            {somenteLeitura ? "PDF e planilha dos meses fechados pela empresa, prontos para baixar." : "Trava o mês e gera o PDF e a planilha para a contabilidade. Os arquivos ficam guardados aqui para baixar quando quiser."}
+          </p>
         </div>
       </div>
 
@@ -104,12 +107,13 @@ export default async function PaginaFechamento() {
                     <Aviso>O mês está fechado, mas o PDF ainda não foi gerado.</Aviso>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    {!doc && <BotaoGerarNovamente fechamentoId={f.id} />}
+                    {!doc && !somenteLeitura && <BotaoGerarNovamente fechamentoId={f.id} />}
                     {ehDono && <BotaoReabrir competencia={m} nome={nome} />}
                   </div>
                 </div>
               )}
-              {!emAndamento && f?.status !== "fechado" && (
+              {!emAndamento && f?.status !== "fechado" && somenteLeitura && <p className="mt-2 text-sm text-muted-foreground">A empresa ainda não fechou este mês.</p>}
+              {!emAndamento && f?.status !== "fechado" && !somenteLeitura && (
                 <div className="mt-3">
                   <BotaoFechar competencia={m} nome={nome} pendencias={pend} />
                 </div>

@@ -2,12 +2,12 @@ import { Pencil, UserX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { FormCadastroFuncionario } from "@/components/funcionarios/forms";
-import { exigirPainel } from "@/lib/auth/dal";
+import { exigirPerfil, OPERAM } from "@/lib/auth/dal";
 
 export const metadata: Metadata = { title: "Funcionários" };
 
 export default async function PaginaFuncionarios() {
-  const { supabase, empresa } = await exigirPainel();
+  const { supabase, empresa } = await exigirPerfil(OPERAM);
   const podeCadastrar = ["dono", "admin", "rh"].includes(empresa.perfil);
 
   const [{ data: funcionarios }, { data: filiais }] = await Promise.all([

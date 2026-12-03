@@ -9,7 +9,7 @@ import { escolherEmpresa } from "./actions";
 
 export const metadata: Metadata = { title: "Escolher empresa" };
 
-const ROTULO_PERFIL = { dono: "Dono", admin: "Administrador", rh: "RH", gestor: "Gestor" } as const;
+const ROTULO_PERFIL = { dono: "Dono", admin: "Administrador", rh: "RH", gestor: "Gestor", contador: "Contador" } as const;
 
 export default async function PaginaEscolherEmpresa() {
   await exigirUsuario();

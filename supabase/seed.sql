@@ -55,8 +55,8 @@ insert into public.usuarios_empresas (usuario_id, empresa_id, perfil, filiais_pe
   ('d1000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000001', 'gestor',
      (select array_agg(id) from public.filiais where nome = 'Matriz Centro')),
   ('d1000000-0000-4000-8000-000000000003', 'd0000000-0000-4000-8000-000000000002', 'dono',   null),
-  ('d1000000-0000-4000-8000-000000000004', 'd0000000-0000-4000-8000-000000000001', 'rh',     null),
-  ('d1000000-0000-4000-8000-000000000004', 'd0000000-0000-4000-8000-000000000002', 'rh',     null);
+  ('d1000000-0000-4000-8000-000000000004', 'd0000000-0000-4000-8000-000000000001', 'contador', null),
+  ('d1000000-0000-4000-8000-000000000004', 'd0000000-0000-4000-8000-000000000002', 'contador', null);
 
 -- Funcionários demo (Padaria Aurora). PINs fixos SOMENTE para teste local.
 insert into public.funcionarios (empresa_id, filial_id, nome, cpf_cifrado, cpf_hash, cpf_mascarado, cargo, departamento, data_admissao, pin_hmac, pin_definido_em)
