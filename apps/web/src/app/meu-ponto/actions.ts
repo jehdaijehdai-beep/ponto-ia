@@ -1,8 +1,14 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
+import { obterSessao } from "@/lib/auth/dal";
+import { detectarTipoImagem } from "@/lib/imagem";
+import { notificarRh } from "@/lib/push";
 import { captchaAtivo, hashEmail, obterIp, verificarCaptcha } from "@/lib/seguranca";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { criarClienteServidor } from "@/lib/supabase/server";
@@ -125,4 +131,127 @@ export async function sairPortal(formData: FormData) {
   await supabase.auth.signOut({ scope: "local" });
   const slug = formData.get("slug");
   redirect(typeof slug === "string" && slugValido(slug) ? `/meu-ponto/entrar?empresa=${slug}` : "/meu-ponto/entrar");
+}
+
+// ---------------------------------------------------------------------------
+// Logado no portal: assinatura do espelho e envio de atestado
+// ---------------------------------------------------------------------------
+
+/** Funcionário da sessão (id e nome), pela função do banco que só devolve os próprios dados. */
+async function funcionarioDaSessao() {
+  const sessao = await obterSessao();
+  if (!sessao?.portal) redirect("/meu-ponto/entrar");
+  const hoje = new Date().toISOString().slice(0, 10);
+  const { data } = await sessao.supabase.rpc("meu_ponto", { p_de: hoje, p_ate: hoje });
+  const f = (data as { funcionario?: { id: string; nome: string } } | null)?.funcionario;
+  return { supabase: sessao.supabase, funcionario: f ?? null };
+}
+
+function mensagemDoBanco(e: { code?: string; message: string } | null, padrao: string) {
+  if (e?.code === "P0001") return e.message;
+  if (e?.code === "42501") return "O seu acesso está bloqueado. Fale com o RH.";
+  if (e?.code === "23514") return "Confira as informações enviadas.";
+  return padrao;
+}
+
+export type EstadoAssinatura = { erro?: string; sucesso?: string };
+
+export async function assinarEspelho(_anterior: EstadoAssinatura, formData: FormData): Promise<EstadoAssinatura> {
+  const { supabase, funcionario } = await funcionarioDaSessao();
+  if (!funcionario) return { erro: "O seu acesso está bloqueado. Fale com o RH." };
+  const competencia = String(formData.get("competencia") ?? "");
+  if (!/^\d{4}-\d{2}$/.test(competencia)) return { erro: "Mês inválido." };
+  const decisao = formData.get("decisao") === "discordo" ? "discordo" : "concordo";
+  const comentario = String(formData.get("comentario") ?? "").trim().slice(0, 500);
+  if (decisao === "concordo" && formData.get("conferi") !== "sim") return { erro: "Marque que você conferiu as batidas e os totais." };
+  if (decisao === "discordo" && comentario.length < 10) return { erro: "Conte o que está errado (mínimo 10 letras)." };
+
+  const h = await headers();
+  const { error } = await supabase.rpc("assinar_espelho", {
+    p_competencia: `${competencia}-01`,
+    p_decisao: decisao,
+    p_comentario: decisao === "discordo" ? comentario : null,
+    p_ip: (await obterIp()) || null,
+    p_user_agent: h.get("user-agent")?.slice(0, 300) ?? null,
+  });
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível registrar agora. Tente de novo.") };
+
+  if (decisao === "discordo") {
+    const mes = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" }).format(new Date(`${competencia}-15T12:00:00Z`));
+    after(() =>
+      notificarRh(funcionario.id, "espelho_contestado", {
+        titulo: `${funcionario.nome} não concordou com o espelho`,
+        tituloSemNome: "Um funcionário não concordou com o espelho",
+        corpo: `Espelho de ${mes}: veja o motivo no fechamento.`,
+        url: "/painel/fechamento",
+      }),
+    );
+  }
+  revalidatePath("/meu-ponto", "layout");
+  return {
+    sucesso: decisao === "concordo" ? "Pronto! Você assinou o espelho eletronicamente." : "Registrado. O RH vai analisar o que você apontou.",
+  };
+}
+
+export type EstadoAtestado = { erro?: string; sucesso?: string };
+
+const MAX_ANEXO = 2 * 1024 * 1024;
+const ehPdf = (b: Uint8Array) => b.length > 5 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46 && b[4] === 0x2d;
+
+const esquemaAtestado = z
+  .object({
+    tipo: z.enum(["atestado", "declaracao"], "Escolha o tipo do documento."),
+    inicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe as datas."),
+    fim: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe as datas."),
+    duracao: z.enum(["dia", "horas"]),
+    horas: z.string().optional(),
+    motivo: z.string().trim().max(300, "Observação muito longa (máx. 300 letras).").optional(),
+  })
+  .refine((d) => d.fim >= d.inicio, { message: "A data final não pode ser antes da inicial.", path: ["fim"] });
+
+export async function enviarAtestadoPortal(_anterior: EstadoAtestado, formData: FormData): Promise<EstadoAtestado> {
+  const { supabase, funcionario } = await funcionarioDaSessao();
+  if (!funcionario) return { erro: "O seu acesso está bloqueado. Fale com o RH." };
+  const v = esquemaAtestado.safeParse(Object.fromEntries([...formData.entries()].filter(([, x]) => typeof x === "string")));
+  if (!v.success) return { erro: v.error.issues[0]?.message ?? "Dados inválidos." };
+  const d = v.data;
+  let minutos: number | null = null;
+  if (d.duracao === "horas") {
+    const m = /^(\d{1,2}):([0-5]\d)$/.exec(d.horas ?? "");
+    minutos = m ? Number(m[1]) * 60 + Number(m[2]) : 0;
+    if (!minutos || minutos > 1440) return { erro: "Informe quantas horas o documento cobre (ex.: 02:00)." };
+    if (d.fim !== d.inicio) return { erro: "Documento em horas vale para um dia só." };
+  }
+
+  // Foto (JPG/PNG/WEBP) ou PDF, até 2 MB; o tipo é conferido pelos bytes. O funcionário só grava na própria pasta.
+  const arquivo = formData.get("anexo");
+  if (!arquivo || typeof arquivo === "string" || arquivo.size === 0) return { erro: "Tire uma foto do documento ou escolha o arquivo." };
+  if (arquivo.size > MAX_ANEXO) return { erro: "Arquivo muito grande (máximo 2 MB)." };
+  const bytes = new Uint8Array(await arquivo.arrayBuffer());
+  const tipo = detectarTipoImagem(bytes) ?? (ehPdf(bytes) ? { ext: "pdf", contentType: "application/pdf" } : null);
+  if (!tipo) return { erro: "Formato não aceito. Envie foto (JPG, PNG) ou PDF." };
+  // Só o id da empresa do próprio funcionário (para montar a pasta; o banco confere a pasta de novo).
+  const { data: f } = await criarClienteAdmin().from("funcionarios").select("empresa_id").eq("id", funcionario.id).single();
+  if (!f) return { erro: "Não foi possível enviar agora." };
+  const caminho = `${f.empresa_id}/${funcionario.id}/${randomUUID()}.${tipo.ext}`;
+  const { error: erroUpload } = await supabase.storage.from("anexos-tratamentos").upload(caminho, bytes, { contentType: tipo.contentType, upsert: false });
+  if (erroUpload) return { erro: "Não foi possível enviar a foto. Tente de novo." };
+
+  const { error } = await supabase.rpc("enviar_atestado", {
+    p_tipo: d.tipo, p_inicio: d.inicio, p_fim: d.fim, p_minutos: minutos, p_motivo: d.motivo || null, p_anexo_path: caminho,
+  });
+  if (error) {
+    await supabase.storage.from("anexos-tratamentos").remove([caminho]);
+    return { erro: mensagemDoBanco(error, "Não foi possível enviar agora. Tente de novo.") };
+  }
+  after(() =>
+    notificarRh(funcionario.id, "atestado_portal", {
+      titulo: `${funcionario.nome} enviou ${d.tipo === "atestado" ? "um atestado" : "uma declaração"}`,
+      tituloSemNome: "Novo documento enviado por um funcionário",
+      corpo: "Aguardando a sua aprovação em Atestados.",
+      url: "/painel/atestados",
+    }),
+  );
+  revalidatePath("/meu-ponto/atestados");
+  return { sucesso: "Documento enviado! O RH vai conferir e aprovar." };
 }

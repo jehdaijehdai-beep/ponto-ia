@@ -64,14 +64,14 @@ export function BotaoFechar({ competencia, nome, pendencias }: { competencia: st
   );
 }
 
-export function BotaoGerarNovamente({ fechamentoId }: { fechamentoId: string }) {
+export function BotaoGerarNovamente({ fechamentoId, rotulo = "Gerar PDF de novo" }: { fechamentoId: string; rotulo?: string }) {
   const [estado, setEstado] = useState<EstadoFechamento>({});
   const [ocupado, iniciar] = useTransition();
   return (
     <div className="flex flex-col gap-2">
       <Mensagem e={estado} />
       <Botao type="button" variante="secundario" className="w-full text-sm sm:w-fit" carregando={ocupado} textoCarregando="Gerando…" onClick={() => iniciar(async () => setEstado(await gerarNovamente(fechamentoId)))}>
-        <RefreshCw className="size-4" aria-hidden="true" /> Gerar PDF de novo
+        <RefreshCw className="size-4" aria-hidden="true" /> {rotulo}
       </Botao>
     </div>
   );

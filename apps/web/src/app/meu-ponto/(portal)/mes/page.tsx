@@ -1,12 +1,13 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AssinaturaEspelho } from "@/components/portal/assinatura";
 import { PortalShell, SemAcessoPortal } from "@/components/portal/shell";
 import { diaNoFuso, formatarDia, MES_REGEX } from "@/lib/batidas";
 import { diasNoMes } from "@/lib/jornada/escala";
 import { formatarMinutos } from "@/lib/jornada/regras";
 import { diasDoMes, formatarSaldo, totaisDoMes, type Marcador } from "@/lib/portal/resumo";
-import { carregarMeuPonto } from "@/lib/portal/servidor";
+import { carregarEspelhos, carregarMeuPonto } from "@/lib/portal/servidor";
 
 export const metadata: Metadata = { title: "Meu mês", robots: { index: false } };
 
@@ -37,6 +38,8 @@ export default async function PaginaMeuMes({ searchParams }: { searchParams: Pro
   const linhas = diasDoMes(d, ano, mes, hoje);
   const totais = totaisDoMes(d, hoje);
   const nomeMes = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(ano, mes - 1, 15)));
+  const espelho = (await carregarEspelhos()).find((e) => e.competencia.startsWith(competencia));
+  const quando = (iso: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: d.funcionario.fuso }).format(new Date(iso));
 
   return (
     <PortalShell empresa={d.funcionario.empresa} slug={d.funcionario.slug} aba="mes">
@@ -54,6 +57,13 @@ export default async function PaginaMeuMes({ searchParams }: { searchParams: Pro
         )}
       </div>
 
+      {espelho && (
+        <AssinaturaEspelho
+          competencia={competencia}
+          nomeMes={nomeMes.split(" de ")[0]}
+          assinatura={espelho.decisao && espelho.assinado_em ? { decisao: espelho.decisao, comentario: espelho.comentario, em: quando(espelho.assinado_em) } : null}
+        />
+      )}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Resumo do mês">
         {[
           ["Trabalhado", formatarMinutos(totais.trabalhadoMin)],

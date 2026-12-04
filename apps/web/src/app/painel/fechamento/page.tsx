@@ -1,4 +1,4 @@
-import { FileCheck2, FileSpreadsheet, FileText, Lock, ShieldCheck } from "lucide-react";
+import { FileCheck2, FileSignature, FileSpreadsheet, FileText, Lock, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BotaoFechar, BotaoGerarNovamente, BotaoReabrir } from "@/components/fechamento/acoes";
@@ -31,6 +31,15 @@ export default async function PaginaFechamento() {
     supabase.from("tratamentos_situacao").select("data_inicio").eq("empresa_id", empresa.empresa_id).eq("status", "pendente").gte("data_fim", inicio),
   ]);
   const porMes = new Map(((fechs ?? []) as Fechamento[]).map((f) => [f.competencia.slice(0, 7), f]));
+  // Assinaturas do espelho pelo Meu ponto (só dos meses fechados).
+  type Assinatura = { funcionario_id: string; nome: string; decisao: "concordo" | "discordo" | null; comentario: string | null; assinado_em: string | null };
+  const assinaturas = new Map<string, Assinatura[]>(
+    await Promise.all(
+      ((fechs ?? []) as Fechamento[])
+        .filter((f) => f.status === "fechado")
+        .map(async (f) => [f.id, ((await supabase.rpc("assinaturas_fechamento", { p_fechamento: f.id })).data ?? []) as Assinatura[]] as const),
+    ),
+  );
   const docAtual = (fid: string) => ((docs ?? []) as Documento[]).find((d) => d.fechamento_id === fid);
   const ehDono = empresa.perfil === "dono";
   const somenteLeitura = empresa.perfil === "contador";
@@ -106,6 +115,41 @@ export default async function PaginaFechamento() {
                   ) : (
                     <Aviso>O mês está fechado, mas o PDF ainda não foi gerado.</Aviso>
                   )}
+                  {(() => {
+                    const lista = assinaturas.get(f.id) ?? [];
+                    if (!lista.length) return null;
+                    const ok = lista.filter((a) => a.decisao === "concordo");
+                    const contra = lista.filter((a) => a.decisao === "discordo");
+                    const falta = lista.length - ok.length - contra.length;
+                    const novas = doc && lista.some((a) => a.assinado_em && a.assinado_em > doc.gerado_em);
+                    return (
+                      <details className="rounded-lg border border-border px-3 py-2 text-sm">
+                        <summary className="flex min-h-9 cursor-pointer items-center gap-2 font-medium">
+                          <FileSignature className="size-4 text-primary" aria-hidden="true" />
+                          Espelhos: {ok.length} assinado(s){contra.length ? ` · ${contra.length} contestado(s)` : ""}{falta ? ` · ${falta} sem resposta` : ""}
+                        </summary>
+                        <ul className="mt-2 flex flex-col gap-1.5">
+                          {lista.map((a) => (
+                            <li key={a.funcionario_id}>
+                              <strong>{a.nome}</strong>:{" "}
+                              {a.decisao === "concordo" ? (
+                                <span className="text-green-800">assinou em {quando(a.assinado_em!)}</span>
+                              ) : a.decisao === "discordo" ? (
+                                <span className="text-orange-900">não concordou em {quando(a.assinado_em!)} — “{a.comentario}”</span>
+                              ) : (
+                                <span className="text-muted-foreground">ainda não respondeu</span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                        {novas && !somenteLeitura && (
+                          <div className="mt-3">
+                            <BotaoGerarNovamente fechamentoId={f.id} rotulo="Atualizar o PDF com as assinaturas" />
+                          </div>
+                        )}
+                      </details>
+                    );
+                  })()}
                   <div className="flex flex-wrap gap-2">
                     {!doc && !somenteLeitura && <BotaoGerarNovamente fechamentoId={f.id} />}
                     {ehDono && <BotaoReabrir competencia={m} nome={nome} />}

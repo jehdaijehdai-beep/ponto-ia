@@ -17,6 +17,7 @@ type Linha = {
   data_inicio: string;
   data_fim: string;
   dia_inteiro: boolean;
+  enviado_pelo_funcionario: boolean;
   minutos: number | null;
   motivo: string | null;
   anexo_path: string | null;
@@ -45,7 +46,7 @@ export default async function PaginaAtestados({ searchParams }: { searchParams: 
     (() => {
       let q = supabase
         .from("tratamentos_situacao")
-        .select("id, funcionario_id, tipo, data_inicio, data_fim, dia_inteiro, minutos, motivo, anexo_path, status, comentario_decisao, criado_em")
+        .select("id, funcionario_id, tipo, data_inicio, data_fim, dia_inteiro, minutos, motivo, anexo_path, status, comentario_decisao, criado_em, enviado_pelo_funcionario")
         .eq("empresa_id", empresa.empresa_id)
         .order("criado_em", { ascending: false })
         .limit(100);
@@ -76,6 +77,7 @@ export default async function PaginaAtestados({ searchParams }: { searchParams: 
         </div>
         <span className={`shrink-0 rounded px-2 py-0.5 text-xs font-semibold ${COR_STATUS[l.status]}`}>{ROTULO_STATUS[l.status]}</span>
       </div>
+      {l.enviado_pelo_funcionario && <p className="text-xs font-medium text-primary">Enviado pelo funcionário no Meu ponto</p>}
       {l.motivo && <p className="text-sm">{l.motivo}</p>}
       {l.comentario_decisao && <p className="text-sm text-muted-foreground">Decisão: {l.comentario_decisao}</p>}
       <div className="flex flex-wrap items-center gap-2">

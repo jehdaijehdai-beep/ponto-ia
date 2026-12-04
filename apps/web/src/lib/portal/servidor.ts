@@ -23,3 +23,25 @@ export async function carregarMeuPonto(de: string, ate: string): Promise<Resulta
   }
   return { ok: true, dados: data as MeuPonto };
 }
+
+export type EspelhoMes = { competencia: string; fechado_em: string; decisao: "concordo" | "discordo" | null; comentario: string | null; assinado_em: string | null };
+
+/** Meses fechados (últimos 12) com espelho do funcionário e a assinatura válida. */
+export async function carregarEspelhos(): Promise<EspelhoMes[]> {
+  const sessao = await obterSessao();
+  if (!sessao) return [];
+  const { data } = await sessao.supabase.rpc("meus_espelhos");
+  return (data ?? []) as EspelhoMes[];
+}
+
+export type MeuAtestado = {
+  id: string; tipo: "atestado" | "declaracao" | "abono" | "licenca"; data_inicio: string; data_fim: string; dia_inteiro: boolean; minutos: number | null;
+  status: "pendente" | "aprovado" | "recusado" | "cancelado"; comentario_decisao: string | null; criado_em: string;
+};
+
+export async function carregarAtestados(): Promise<MeuAtestado[]> {
+  const sessao = await obterSessao();
+  if (!sessao) return [];
+  const { data } = await sessao.supabase.rpc("meus_atestados");
+  return (data ?? []) as MeuAtestado[];
+}

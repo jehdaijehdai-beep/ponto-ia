@@ -46,6 +46,8 @@ export type FuncionarioFechamento = {
   bancoPagoMin: number;
   valorFolha: number | null;
   dias: LinhaDia[];
+  /** Assinatura eletrônica do espelho pelo funcionário (Meu ponto), válida para o fechamento atual. */
+  assinatura?: { decisao: "concordo" | "discordo"; comentario: string | null; em: string; hash: string } | null;
 };
 
 export type DadosFechamento = {
@@ -231,6 +233,16 @@ export async function carregarDadosFechamento(supabase: Supa, empresaId: string,
       valorFolha: custo ? custo.valorFolha : null,
       dias: linhas,
     });
+  }
+
+  // Assinaturas do espelho (só valem as feitas sobre o fechamento atual).
+  const { data: fech } = await supabase.from("fechamentos_mensais").select("id").eq("empresa_id", empresaId).eq("competencia", primeiro).maybeSingle();
+  if (fech) {
+    const { data: assin } = await supabase.rpc("assinaturas_fechamento", { p_fechamento: fech.id });
+    for (const a of (assin ?? []) as { funcionario_id: string; decisao: "concordo" | "discordo" | null; comentario: string | null; assinado_em: string | null; hash_conteudo: string | null }[]) {
+      const f = funcionarios.find((x) => x.id === a.funcionario_id);
+      if (f) f.assinatura = a.decisao && a.assinado_em ? { decisao: a.decisao, comentario: a.comentario, em: a.assinado_em, hash: a.hash_conteudo ?? "" } : null;
+    }
   }
 
   return {

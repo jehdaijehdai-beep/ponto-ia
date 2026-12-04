@@ -270,12 +270,25 @@ export async function gerarPdfFechamento(d: DadosFechamento, o: OpcoesPdf): Prom
     e.pular(2);
   }
   e.pular(12);
+  {
+    const assinados = d.funcionarios.filter((f) => f.assinatura?.decisao === "concordo").length;
+    const contestados = d.funcionarios.filter((f) => f.assinatura?.decisao === "discordo").length;
+    const semResposta = d.funcionarios.length - assinados - contestados;
+    e.texto("Assinatura dos espelhos (Meu ponto)", { tamanho: 11, negrito: true });
+    e.pular(15);
+    e.paragrafo(`• ${assinados} assinado(s) eletronicamente · ${contestados} contestado(s) · ${semResposta} sem assinatura eletrônica (assinar no papel).`, { tamanho: 8.5, entrelinha: 12 });
+    e.pular(12);
+  }
   e.texto("Pendências do mês", { tamanho: 11, negrito: true });
   e.pular(15);
   const pend = [
     ...d.funcionarios.filter((f) => f.incompletos.length).map((f) => `${f.nome}: batida faltando em ${f.incompletos.map((x) => `${x.slice(8, 10)}/${x.slice(5, 7)}`).join(", ")}`),
     ...(d.tratamentosPendentes ? [`${d.tratamentosPendentes} atestado(s)/abono(s) aguardando aprovação (não entraram no cálculo)`] : []),
     ...(d.semJornadaComBatidas.length ? [`Com batidas, mas sem jornada cadastrada (fora do cálculo): ${d.semJornadaComBatidas.join(", ")}`] : []),
+    ...(() => {
+      const contestados = d.funcionarios.filter((f) => f.assinatura?.decisao === "discordo");
+      return contestados.length ? [`Espelho contestado pelo funcionário: ${contestados.map((f) => f.nome).join(", ")}`] : [];
+    })(),
   ];
   for (const p of pend.length ? pend : ["Nenhuma pendência."]) {
     e.paragrafo(`• ${p}`, { tamanho: 8.5, cor: pend.length ? COR.alerta : COR.suave, entrelinha: 12 });
@@ -373,13 +386,29 @@ export async function gerarPdfFechamento(d: DadosFechamento, o: OpcoesPdf): Prom
     e.pular(2);
     e.texto(`Banco de horas: anterior ${comSinal(f.bancoAnteriorMin)} · movimento ${comSinal(f.bancoMovimentoMin)} · atual ${comSinal(f.bancoAtualMin)}`, { tamanho: 8.5, maxLargura: e.largura });
     e.pular(18);
-    e.texto("Declaro que conferi as marcações e os totais deste espelho.", { tamanho: 8, cor: COR.suave });
-    e.pular(40);
     const meio = MARGEM + e.largura / 2;
-    e.pagina.drawLine({ start: { x: MARGEM, y: e.y }, end: { x: meio - 20, y: e.y }, thickness: 0.6, color: COR.suave });
+    const a = f.assinatura;
+    if (a) {
+      // Assinatura eletrônica feita pelo funcionário no Meu ponto.
+      const em = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(a.em));
+      e.pagina.drawRectangle({ x: MARGEM, y: e.y - 38, width: e.largura, height: 46, color: COR.fundo });
+      e.texto(
+        a.decisao === "concordo" ? `Assinado eletronicamente pelo funcionário em ${em} (horário de Brasília).` : `Contestado pelo funcionário em ${em}: "${a.comentario ?? ""}"`,
+        { x: MARGEM + 8, tamanho: 8.5, negrito: true, cor: a.decisao === "concordo" ? COR.texto : COR.alerta, maxLargura: e.largura - 16 },
+      );
+      e.pular(13);
+      e.texto(a.decisao === "concordo" ? "Declarou que conferiu as marcações e os totais deste espelho (portal Meu ponto)." : "O RH deve analisar antes de lançar na folha.", { x: MARGEM + 8, tamanho: 7.5, cor: COR.suave, maxLargura: e.largura - 16 });
+      e.pular(12);
+      e.texto(`Impressão digital do conteúdo assinado (SHA-256): ${a.hash}`, { x: MARGEM + 8, tamanho: 6.5, cor: COR.suave, maxLargura: e.largura - 16 });
+      e.pular(36);
+    } else {
+      e.texto("Declaro que conferi as marcações e os totais deste espelho.", { tamanho: 8, cor: COR.suave });
+      e.pular(40);
+      e.pagina.drawLine({ start: { x: MARGEM, y: e.y }, end: { x: meio - 20, y: e.y }, thickness: 0.6, color: COR.suave });
+    }
     e.pagina.drawLine({ start: { x: meio + 20, y: e.y }, end: { x: MARGEM + e.largura, y: e.y }, thickness: 0.6, color: COR.suave });
     e.pular(11);
-    e.texto(`${f.nome} (funcionário)`, { tamanho: 8, cor: COR.suave, maxLargura: e.largura / 2 - 20 });
+    if (!a) e.texto(`${f.nome} (funcionário)`, { tamanho: 8, cor: COR.suave, maxLargura: e.largura / 2 - 20 });
     e.texto(`${d.empresa.razaoSocial} (empregador)`, { x: meio + 20, tamanho: 8, cor: COR.suave, maxLargura: e.largura / 2 - 20 });
   }
 

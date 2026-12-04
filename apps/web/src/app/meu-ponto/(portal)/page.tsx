@@ -1,11 +1,11 @@
-import { CalendarHeart, ChevronRight, FileCheck2, PiggyBank, Sun } from "lucide-react";
+import { CalendarHeart, ChevronRight, FileCheck2, FileSignature, PiggyBank, Sun } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PortalShell, SemAcessoPortal } from "@/components/portal/shell";
 import { diaNoFuso, formatarDia, somarDias } from "@/lib/batidas";
 import { formatarMinutos } from "@/lib/jornada/regras";
 import { batidasPorDia, formatarSaldo, proximasFolgas, ROTULO_BATIDA, tipoDoDia } from "@/lib/portal/resumo";
-import { carregarMeuPonto } from "@/lib/portal/servidor";
+import { carregarEspelhos, carregarMeuPonto } from "@/lib/portal/servidor";
 
 export const metadata: Metadata = { title: "Meu ponto", robots: { index: false } };
 
@@ -20,6 +20,7 @@ export default async function PaginaMeuPonto() {
   const tipoHoje = d.jornadas.length ? tipoDoDia(d, hoje) : { folga: false, rotulo: null };
   const folgas = proximasFolgas(d, hoje, somarDias(hoje, 44), 5);
   const saldo = d.banco.saldo_min;
+  const aAssinar = (await carregarEspelhos()).filter((e) => !e.decisao);
 
   return (
     <PortalShell empresa={f.empresa} slug={f.slug} aba="hoje">
@@ -29,6 +30,20 @@ export default async function PaginaMeuPonto() {
           {formatarDia(hoje)} · {f.filial}
         </p>
       </div>
+
+      {aAssinar.map((e) => {
+        const nome = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" }).format(new Date(`${e.competencia.slice(0, 7)}-15T12:00:00Z`));
+        return (
+          <Link key={e.competencia} href={`/meu-ponto/mes?m=${e.competencia.slice(0, 7)}`} className="flex min-h-14 items-center gap-3 rounded-xl border-2 border-primary bg-card px-4 py-3 hover:bg-muted">
+            <FileSignature className="size-6 shrink-0 text-primary" aria-hidden="true" />
+            <span className="flex-1 text-sm">
+              <strong className="block text-base">O espelho de {nome} está pronto</strong>
+              Confira as suas horas e assine.
+            </span>
+            <ChevronRight className="size-5" aria-hidden="true" />
+          </Link>
+        );
+      })}
 
       <section className="rounded-xl border border-border bg-card p-5" aria-labelledby="titulo-hoje">
         <h2 id="titulo-hoje" className="mb-3 flex items-center gap-2 font-semibold">

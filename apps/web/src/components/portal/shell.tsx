@@ -1,10 +1,10 @@
-import { CalendarDays, Clock3, House, LogOut } from "lucide-react";
+import { CalendarDays, Clock3, FileHeart, House, LogOut } from "lucide-react";
 import Link from "next/link";
 import { sairPortal } from "@/app/meu-ponto/actions";
 import { Aviso } from "@/components/ui/aviso";
 import { obterBranding } from "@/lib/branding";
 
-type Aba = "hoje" | "mes";
+type Aba = "hoje" | "mes" | "atestados";
 
 function BotaoSair({ slug }: { slug: string | null }) {
   return (
@@ -24,6 +24,7 @@ export async function PortalShell({ empresa, slug, aba, children }: { empresa: s
   const abas: { id: Aba; href: string; rotulo: string; icone: typeof House }[] = [
     { id: "hoje", href: "/meu-ponto", rotulo: "Hoje", icone: House },
     { id: "mes", href: "/meu-ponto/mes", rotulo: "Meu mês", icone: CalendarDays },
+    { id: "atestados", href: "/meu-ponto/atestados", rotulo: "Atestados", icone: FileHeart },
   ];
   return (
     <div style={estilo} className="min-h-dvh bg-background">

@@ -167,3 +167,31 @@ export async function notificarAlertasExtra(): Promise<number> {
   if (log.length) await admin.from("notificacoes_log").insert(log);
   return enviados;
 }
+
+/**
+ * Avisa dono/admin/RH que veem o funcionário (atestado enviado pelo Meu ponto, espelho contestado).
+ * Quem pediu "ocultar nome" recebe o texto sem o nome. Nunca lança erro.
+ */
+export async function notificarRh(funcionarioId: string, tipo: "atestado_portal" | "espelho_contestado", m: { titulo: string; tituloSemNome: string; corpo: string; url: string }) {
+  if (!pushConfigurado()) return;
+  try {
+    const admin = criarClienteAdmin();
+    const { data } = await admin.rpc("destinatarios_rh", { p_funcionario: funcionarioId });
+    const lista = (data ?? []) as (Destino & { usuario_id: string; ocultar_nome: boolean })[];
+    if (!lista.length) return;
+    const tag = `${tipo}-${funcionarioId}`;
+    const comNome = lista.filter((d) => !d.ocultar_nome);
+    const semNome = lista.filter((d) => d.ocultar_nome);
+    const resultados = [
+      ...(comNome.length ? await enviar(comNome, { titulo: m.titulo, corpo: m.corpo, url: m.url, tag }) : []),
+      ...(semNome.length ? await enviar(semNome, { titulo: m.tituloSemNome, corpo: m.corpo, url: m.url, tag }) : []),
+    ];
+    const { data: f } = await admin.from("funcionarios").select("empresa_id").eq("id", funcionarioId).single();
+    if (f)
+      await admin.from("notificacoes_log").insert(
+        resultados.map((r) => ({ empresa_id: f.empresa_id, usuario_id: lista.find((d) => d.inscricao_id === r.d.inscricao_id)?.usuario_id ?? null, tipo, status: r.status })),
+      );
+  } catch {
+    // aviso nunca atrapalha o envio do funcionário
+  }
+}

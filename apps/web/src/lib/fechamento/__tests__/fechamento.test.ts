@@ -42,6 +42,17 @@ describe("PDF do fechamento", () => {
     const estranho = { ...dados, funcionarios: [{ ...func("Zé − ≈ 😀 Ñandú"), cargo: "Caixa “chefe”" }] };
     await expect(gerarPdfFechamento(estranho, opcoes)).resolves.toBeInstanceOf(Uint8Array);
   });
+  it("espelho assinado ou contestado pelo funcionário (Meu ponto) também gera o PDF", async () => {
+    const assinado = {
+      ...dados,
+      funcionarios: [
+        { ...func("Ana Assinou"), assinatura: { decisao: "concordo" as const, comentario: null, em: "2026-12-05T13:00:00Z", hash: "a".repeat(64) } },
+        { ...func("Bruno Contestou"), assinatura: { decisao: "discordo" as const, comentario: "Faltou a hora extra do dia 20 “sábado”", em: "2026-12-05T14:00:00Z", hash: "b".repeat(64) } },
+      ],
+    };
+    const bytes = await gerarPdfFechamento(assinado, opcoes);
+    expect(bytes.length).toBeGreaterThan(5000);
+  });
   it("formatos", () => {
     expect([formatarHoras(92), formatarHoras(-503), formatarHoras(0)]).toEqual(["1h32", "-8h23", "0h00"]);
     expect(nomeCompetencia("2026-12")).toBe("Dezembro de 2026");
