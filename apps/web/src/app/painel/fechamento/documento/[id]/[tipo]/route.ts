@@ -5,7 +5,7 @@ import { exigirPerfil, VEEM_RELATORIOS } from "@/lib/auth/dal";
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string; tipo: string }> }) {
   const { id, tipo } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id) || (tipo !== "pdf" && tipo !== "csv")) return new NextResponse("Não encontrado.", { status: 404 });
-  const { supabase, empresa, usuarioId } = await exigirPerfil(VEEM_RELATORIOS);
+  const { supabase, empresa, usuarioId } = await exigirPerfil(VEEM_RELATORIOS, { permitirSuspensa: true });
   const { data: d } = await supabase
     .from("fechamentos_documentos")
     .select("id, versao, pdf_path, csv_path, fechamentos_mensais(competencia)")

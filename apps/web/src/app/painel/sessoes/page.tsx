@@ -31,7 +31,7 @@ function descreverDispositivo(ua: string | null): { nome: string; movel: boolean
 }
 
 export default async function PaginaSessoes() {
-  const { supabase } = await exigirPainel();
+  const { supabase } = await exigirPainel({ permitirSuspensa: true });
   const { data, error } = await supabase.rpc("minhas_sessoes");
   const sessoes = (data ?? []) as SessaoLinha[];
 

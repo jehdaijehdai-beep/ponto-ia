@@ -431,7 +431,8 @@ Além das tabelas da seção 7 do prompt:
 - [x] E-mails em português: convite, recuperação de senha e alertas de senha alterada, 2FA ativado e 2FA removido.
 - [ ] Alerta de login em dispositivo novo.
 - [x] Tela "Aparência do login": cor (contraste automático), mensagem, logo e fundo (PNG/JPG/WEBP validados pelos bytes, sem SVG), prévia ao vivo. O painel também usa a cor da empresa.
-- [ ] Super Admin: domínio separado, criação de empresa (cliente).
+- [x] Super Admin = painel Evolution (`/evolution`, 2FA obrigatório): cadastrar cliente com convite ao dono, período de teste, liberar, suspender e reativar com motivo e histórico; super admin sem acesso genérico aos dados dos clientes (04/12/2026). Próximas etapas em `docs/PLANO-PAINEL-EVOLUTION.md`.
+- [ ] Painel Evolution em domínio próprio (quando o domínio for comprado).
 - [ ] Documentos: modelo de ameaças, RIPD inicial, rascunho do DPA.
 - **Pronto quando:** dois clientes de teste não conseguem ver dados um do outro (teste automatizado ✅), e todo admin entra com 2FA (✅).
 

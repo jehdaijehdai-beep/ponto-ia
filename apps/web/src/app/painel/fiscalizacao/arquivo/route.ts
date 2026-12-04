@@ -36,7 +36,7 @@ export async function GET(req: Request) {
   if ((tipo !== "afd" && tipo !== "aej") || !DATA_REGEX.test(de) || !DATA_REGEX.test(ate) || ate < de) {
     return new NextResponse("Pedido inválido.", { status: 400 });
   }
-  const { supabase, empresa } = await exigirPerfil([...EXPORTAM_FISCAL]);
+  const { supabase, empresa } = await exigirPerfil([...EXPORTAM_FISCAL], { permitirSuspensa: true });
   const { data, error } = await supabase.rpc("dados_fiscalizacao", { p_empresa: empresa.empresa_id, p_inicio: de, p_fim: ate });
   if (error || !data) return new NextResponse("Não foi possível gerar o arquivo. Confira o período (até 1 ano).", { status: 400 });
   const d = data as Dados;

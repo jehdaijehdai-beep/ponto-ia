@@ -16,7 +16,7 @@ const quando = (iso: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "s
 
 /** Fechamento mensal: trava o mês e gera o PDF + planilha para a contabilidade (sem e-mail: baixar e guardar). */
 export default async function PaginaFechamento() {
-  const { supabase, empresa } = await exigirPerfil(VEEM_RELATORIOS);
+  const { supabase, empresa } = await exigirPerfil(VEEM_RELATORIOS, { permitirSuspensa: true });
   const hoje = diaNoFuso(new Date());
   const mesAtual = hoje.slice(0, 7);
   const meses = Array.from({ length: 7 }, (_, i) => {

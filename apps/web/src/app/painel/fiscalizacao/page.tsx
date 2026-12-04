@@ -16,7 +16,7 @@ const campo = "min-h-11 rounded-lg border border-border bg-card px-3";
 
 /** Arquivos que o auditor fiscal do trabalho pode pedir (Portaria MTP 671/2021): AFD e AEJ. */
 export default async function PaginaFiscalizacao() {
-  const { supabase, empresa } = await exigirPerfil([...EXPORTAM_FISCAL]);
+  const { supabase, empresa } = await exigirPerfil([...EXPORTAM_FISCAL], { permitirSuspensa: true });
   const hoje = diaNoFuso(new Date());
   const inicioMes = `${hoje.slice(0, 7)}-01`;
   const rep = identificacaoRep();

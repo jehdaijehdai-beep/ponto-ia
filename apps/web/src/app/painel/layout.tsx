@@ -64,6 +64,25 @@ function menuDo(perfil: PerfilUsuario): GrupoMenu[] {
   ];
 }
 
+/** Conta suspensa pela Evolution: só o aviso, os fechamentos e os arquivos da fiscalização. */
+function menuSuspensa(perfil: PerfilUsuario): GrupoMenu[] {
+  const docs: PerfilUsuario[] = ["dono", "admin", "rh", "contador"];
+  return [
+    {
+      titulo: "Conta suspensa",
+      itens: [
+        { href: "/painel/conta-suspensa", rotulo: "Situação da conta", icone: "visao" },
+        ...(docs.includes(perfil)
+          ? ([
+              { href: "/painel/fechamento", rotulo: "Fechamento", icone: "fechamento" },
+              { href: "/painel/fiscalizacao", rotulo: "Fiscalização", icone: "fiscalizacao" },
+            ] as ItemMenu[])
+          : []),
+      ],
+    },
+  ];
+}
+
 const ATALHOS: ItemMenu[] = [
   { href: "/painel", rotulo: "Início", icone: "visao" },
   { href: "/painel/batidas", rotulo: "Batidas", icone: "batidas" },
@@ -75,7 +94,7 @@ const ATALHOS_CONTADOR: ItemMenu[] = [ATALHOS[0], ATALHOS[1], ATALHOS[2], { href
 const itemConta = "flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-sm font-medium text-lateral-texto hover:bg-lateral-hover hover:text-white";
 
 export default async function LayoutPainel({ children }: { children: React.ReactNode }) {
-  const { empresa, empresas, email } = await exigirPainel();
+  const { empresa, empresas, email } = await exigirPainel({ permitirSuspensa: true });
 
   // O painel usa sempre as cores do Ponto.IA; a cor da empresa fica no login, no tablet e no Meu ponto.
   const marca = (
@@ -111,9 +130,13 @@ export default async function LayoutPainel({ children }: { children: React.React
     </div>
   );
 
+  const suspensa = empresa.status === "suspensa";
+  const grupos = suspensa ? menuSuspensa(empresa.perfil) : menuDo(empresa.perfil);
+  const atalhos = suspensa ? grupos[0].itens : empresa.perfil === "contador" ? ATALHOS_CONTADOR : ATALHOS;
+
   return (
     <div className="min-h-dvh">
-      <NavPainel grupos={menuDo(empresa.perfil)} atalhos={empresa.perfil === "contador" ? ATALHOS_CONTADOR : ATALHOS} marca={marca} conta={conta} />
+      <NavPainel grupos={grupos} atalhos={atalhos} marca={marca} conta={conta} />
       <div className="lg:pl-64">
         <main className="mx-auto max-w-7xl px-4 pt-5 pb-24 sm:px-6 sm:pt-8 lg:px-8 lg:pb-10 print:p-0">{children}</main>
       </div>

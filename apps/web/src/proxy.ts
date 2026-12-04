@@ -4,7 +4,7 @@ import { slugDoHost } from "@/lib/tenant";
 
 // Rotas que exigem usuário logado (checagem otimista; a autorização real
 // acontece no servidor via DAL + RLS no banco).
-const ROTAS_PROTEGIDAS = ["/painel", "/escolher-empresa", "/login/2fa", "/redefinir-senha"];
+const ROTAS_PROTEGIDAS = ["/painel", "/evolution", "/escolher-empresa", "/login/2fa", "/redefinir-senha"];
 
 function montarCsp(nonce: string): string {
   const isDev = process.env.NODE_ENV === "development";

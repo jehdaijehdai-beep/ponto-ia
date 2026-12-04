@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { criarClienteServidor } from "@/lib/supabase/server";
 
 /**
@@ -21,6 +21,8 @@ export type EmpresaDoUsuario = {
   slug: string | null;
   perfil: PerfilUsuario;
   exige_2fa: boolean;
+  /** "suspensa": a Evolution suspendeu a conta (só aviso, fechamentos e arquivos da fiscalização). */
+  status: "ativa" | "suspensa";
 };
 
 export const obterSessao = cache(async () => {
@@ -70,6 +72,9 @@ export async function destinoAposLogin(): Promise<string> {
   const temFator = (fatores?.totp?.length ?? 0) > 0;
   if (temFator && sessao.aal !== "aal2") return "/login/2fa";
 
+  // Equipe Evolution: 2FA sempre obrigatório e entrada no painel da plataforma.
+  if (await souEquipeEvolution()) return sessao.aal === "aal2" ? "/evolution" : "/login/2fa";
+
   const empresas = await minhasEmpresas();
   if (empresas.some((e) => e.exige_2fa) && sessao.aal !== "aal2") return "/login/2fa";
   if (empresas.length === 0) return "/sem-acesso";
@@ -77,8 +82,16 @@ export async function destinoAposLogin(): Promise<string> {
   return "/painel";
 }
 
+type OpcoesPainel = {
+  /**
+   * Conta suspensa pela Evolution: por padrão manda para o aviso. Só as telas que continuam liberadas
+   * (aviso, fechamentos, arquivos da fiscalização, sessões) passam `permitirSuspensa: true`.
+   */
+  permitirSuspensa?: boolean;
+};
+
 /** Garante usuário + empresa ativa + 2FA quando o perfil exige. */
-export async function exigirPainel() {
+export async function exigirPainel(opcoes: OpcoesPainel = {}) {
   const sessao = await exigirUsuario();
   if (sessao.portal) redirect("/meu-ponto");
   const empresas = await minhasEmpresas();
@@ -91,8 +104,11 @@ export async function exigirPainel() {
 
   if (empresa.exige_2fa && sessao.aal !== "aal2") redirect("/login/2fa");
 
+  if (empresa.status === "suspensa" && !opcoes.permitirSuspensa) redirect("/painel/conta-suspensa");
+
   return { ...sessao, empresa, empresas };
 }
+
 
 export const PODE_GERENCIAR: PerfilUsuario[] = ["dono", "admin"];
 /** Quem opera o ponto no dia a dia (todos menos o contador, que só consulta). */
@@ -101,8 +117,24 @@ export const OPERAM: PerfilUsuario[] = ["dono", "admin", "rh", "gestor"];
 export const VEEM_RELATORIOS: PerfilUsuario[] = ["dono", "admin", "rh", "contador"];
 
 /** Exige um dos perfis na empresa ativa (com 2FA, já garantido por exigirPainel). */
-export async function exigirPerfil(perfis: PerfilUsuario[]) {
-  const ctx = await exigirPainel();
+export async function exigirPerfil(perfis: PerfilUsuario[], opcoes: OpcoesPainel = {}) {
+  const ctx = await exigirPainel(opcoes);
   if (!perfis.includes(ctx.empresa.perfil)) redirect("/painel");
   return ctx;
+}
+
+/** É da equipe Evolution (dona da plataforma)? Não exige 2FA: serve para encaminhar. */
+export const souEquipeEvolution = cache(async (): Promise<boolean> => {
+  const sessao = await obterSessao();
+  if (!sessao || sessao.portal) return false;
+  const { data } = await sessao.supabase.rpc("sou_equipe_evolution");
+  return data === true;
+});
+
+/** Painel Evolution: só a equipe, sempre com 2FA. Para os outros, a área nem existe (404). */
+export async function exigirEvolution() {
+  const sessao = await exigirUsuario();
+  if (!(await souEquipeEvolution())) notFound();
+  if (sessao.aal !== "aal2") redirect("/login/2fa");
+  return sessao;
 }

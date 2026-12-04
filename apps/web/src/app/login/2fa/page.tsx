@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { sair } from "@/app/login/actions";
 import { Cadastrar2FA, Verificar2FA } from "@/components/login/form-2fa";
 import { LoginShell } from "@/components/login/login-shell";
-import { exigirUsuario } from "@/lib/auth/dal";
+import { destinoAposLogin, exigirUsuario } from "@/lib/auth/dal";
 import { obterBranding, resolverSlug } from "@/lib/branding";
 import { caminhoInterno } from "@/lib/url";
 
@@ -16,7 +16,7 @@ export default async function Pagina2FA({ searchParams }: { searchParams: Promis
 
   const { data: fatores } = await supabase.auth.mfa.listFactors();
   const temFator = (fatores?.totp?.length ?? 0) > 0;
-  if (temFator && aal === "aal2") redirect(proximo ?? "/painel");
+  if (temFator && aal === "aal2") redirect(proximo ?? (await destinoAposLogin()));
 
   const branding = await obterBranding(await resolverSlug());
 
