@@ -32,14 +32,30 @@ export function FormConfiguracao({ servidor, temToken }: { servidor: string; tem
 export function Conexao({ statusInicial, numeroInicial }: { statusInicial: string; numeroInicial: string | null }) {
   const [estado, setEstado] = useState<EstadoWhatsApp>({ status: statusInicial, numero: numeroInicial });
   const [ocupado, iniciar] = useTransition();
-  const aguardando = estado.status === "conectando" && !!estado.qrcode;
+  // "conectando" já basta: a UAZAPI costuma gerar o QR Code alguns segundos depois do pedido.
+  const aguardando = estado.status === "conectando" && !estado.erro;
 
-  // Enquanto o QR está na tela, confere a cada 4 s se o celular já leu.
+  // Enquanto conecta, confere a cada 4 s: busca o QR (que também se renova) e vê se o celular já leu.
+  // Para depois de 3 minutos para não ficar consultando com a tela esquecida aberta.
   useEffect(() => {
     if (!aguardando) return;
+    const inicio = Date.now();
     const t = setInterval(async () => {
+      if (Date.now() - inicio > 180_000) {
+        clearInterval(t);
+        setEstado((a) => ({ ...a, status: "desconectado", qrcode: null, paircode: null, erro: "O QR Code expirou. Clique em Conectar para gerar outro." }));
+        return;
+      }
       const r = await consultarStatus();
-      setEstado((a) => ({ ...a, ...r, qrcode: r.status === "conectado" ? null : (r.qrcode ?? a.qrcode) }));
+      if (r.erro) {
+        setEstado((a) => ({ ...a, erro: r.erro }));
+        return;
+      }
+      setEstado((a) =>
+        r.status === "desconectado" && a.status === "conectando"
+          ? { ...a, ...r, erro: "A UAZAPI encerrou a tentativa sem gerar o QR Code. Clique em Conectar de novo." }
+          : { ...a, ...r, qrcode: r.status === "conectado" ? null : (r.qrcode ?? a.qrcode), paircode: r.status === "conectado" ? null : (r.paircode ?? a.paircode) },
+      );
     }, 4000);
     return () => clearInterval(t);
   }, [aguardando]);
@@ -51,8 +67,24 @@ export function Conexao({ statusInicial, numeroInicial }: { statusInicial: strin
       {estado.sucesso && <Aviso tipo="sucesso">{estado.sucesso}</Aviso>}
       <p className="flex items-center gap-2 text-sm" role="status">
         <span className={`size-2.5 rounded-full ${conectado ? "bg-green-600" : aguardando ? "bg-orange-500" : "bg-muted-foreground"}`} aria-hidden="true" />
-        {conectado ? `Conectado${estado.numero ? ` ao número +${estado.numero}` : ""}` : aguardando ? "Aguardando a leitura do QR Code…" : "Desconectado"}
+        {conectado
+          ? `Conectado${estado.numero ? ` ao número +${estado.numero}` : ""}`
+          : aguardando
+            ? estado.qrcode || estado.paircode
+              ? "Aguardando a leitura do QR Code…"
+              : "Gerando o QR Code… (pode levar alguns segundos)"
+            : "Desconectado"}
       </p>
+      {aguardando && !estado.qrcode && !estado.paircode && (
+        <div className="flex size-56 items-center justify-center rounded-lg border border-dashed border-border" aria-hidden="true">
+          <Loader2 className="size-8 animate-spin text-muted-foreground" />
+        </div>
+      )}
+      {aguardando && !estado.qrcode && estado.paircode && (
+        <p className="text-sm">
+          No celular da empresa: WhatsApp → Aparelhos conectados → Conectar um aparelho → Conectar com número de telefone. Código: <strong className="font-mono">{estado.paircode}</strong>
+        </p>
+      )}
       {aguardando && estado.qrcode && (
         <div className="flex flex-col items-start gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}

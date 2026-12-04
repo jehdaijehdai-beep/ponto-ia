@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mascararNumero, servidorPermitido, Uazapi } from "../provedor";
+import { mascararNumero, normalizarQrCode, servidorPermitido, Uazapi } from "../provedor";
 
 describe("servidor permitido (proteção contra SSRF)", () => {
   const p = ".uazapi.com";
@@ -33,6 +33,37 @@ describe("adaptador UAZAPI (respostas no formato da documentação)", () => {
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://x.uazapi.com/instance/connect");
     expect((init.headers as Record<string, string>).token).toBe("tok");
+  });
+  it("connect sem QR (formato da documentação): busca o QR no /instance/status", async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ response: "Connecting", status: { connected: false, loggedIn: false, jid: null } })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ instance: { status: "connecting", qrcode: "" }, status: { connected: false, loggedIn: false, jid: null } })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ instance: { status: "connecting", qrcode: "iVBORw0KGgoAAAA" }, status: { connected: false, loggedIn: false, jid: null } })));
+    vi.stubGlobal("fetch", f);
+    const r = await new Uazapi("https://x.uazapi.com", "tok", 15000, 0).conectar();
+    expect(r).toEqual({ status: "conectando", numero: null, qrcode: "data:image/png;base64,iVBORw0KGgoAAAA", paircode: null });
+    expect(f.mock.calls.map((c) => (c as unknown as [string])[0])).toEqual(["https://x.uazapi.com/instance/connect", "https://x.uazapi.com/instance/status", "https://x.uazapi.com/instance/status"]);
+  });
+  it("connect aceito mas QR ainda não pronto: fica 'conectando' para a tela continuar consultando", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ instance: { status: "disconnected" }, status: { connected: false, loggedIn: false, jid: null } }))));
+    expect(await new Uazapi("https://x.uazapi.com", "tok", 15000, 0).conectar()).toMatchObject({ status: "conectando", qrcode: null });
+  });
+  it("409 (conexão já em andamento) consulta o status; 401 explica o token", async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("{}", { status: 409 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ instance: { status: "connecting", qrcode: "data:image/png;base64,BBBB" } })));
+    vi.stubGlobal("fetch", f);
+    expect(await new Uazapi("https://x.uazapi.com", "tok", 15000, 0).conectar()).toMatchObject({ status: "conectando", qrcode: "data:image/png;base64,BBBB" });
+    vi.stubGlobal("fetch", resposta(401, { error: "Invalid token" }));
+    await expect(new Uazapi("https://x.uazapi.com", "tok", 15000, 0).conectar()).rejects.toThrow(/token da instância/);
+  });
+  it("QR em texto puro vira imagem; endereço externo é recusado", async () => {
+    expect(await normalizarQrCode("2@abc,def,ghi")).toMatch(/^data:image\/png;base64,/);
+    expect(await normalizarQrCode("https://exemplo.com/qr.png")).toBeNull();
+    expect(await normalizarQrCode("")).toBeNull();
+    expect(await normalizarQrCode("data:image/png;base64,AAAA")).toBe("data:image/png;base64,AAAA");
   });
   it("status conectado traz o número de status.jid.user", async () => {
     vi.stubGlobal("fetch", resposta(200, { instance: { status: "connected" }, status: { connected: true, loggedIn: true, jid: { user: "5511999999999" } } }));
