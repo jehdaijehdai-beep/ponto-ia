@@ -3,8 +3,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AcoesTratamento } from "@/components/atestados/acoes-tratamento";
 import { FormTratamento } from "@/components/atestados/form-tratamento";
+import { DecidirAjuste } from "@/components/batidas/decidir-ajuste";
+import { TIPOS } from "@/components/quiosque/tipos";
+import { COLUNAS_AJUSTE, type Ajuste } from "@/lib/ajustes";
 import { exigirPerfil } from "@/lib/auth/dal";
-import { diaNoFuso, formatarDia } from "@/lib/batidas";
+import { diaNoFuso, formatarDia, horaNoFuso } from "@/lib/batidas";
 import { ROTULO_STATUS, ROTULO_TRATAMENTO, type StatusTratamento, type TipoTratamento } from "@/lib/jornada/calendario";
 import { formatarMinutos } from "@/lib/jornada/regras";
 
@@ -41,7 +44,7 @@ export default async function PaginaAtestados({ searchParams }: { searchParams: 
   const { funcionario } = await searchParams;
   const filtro = funcionario && /^[0-9a-f-]{36}$/i.test(funcionario) ? funcionario : undefined;
 
-  const [{ data: funcs }, { data: linhas }] = await Promise.all([
+  const [{ data: funcs }, { data: linhas }, { data: ajustesPend }] = await Promise.all([
     supabase.from("funcionarios").select("id, nome, ativo").eq("empresa_id", empresa.empresa_id).order("nome"),
     (() => {
       let q = supabase
@@ -53,7 +56,19 @@ export default async function PaginaAtestados({ searchParams }: { searchParams: 
       if (filtro) q = q.eq("funcionario_id", filtro);
       return q.returns<Linha[]>();
     })(),
+    (() => {
+      let q = supabase
+        .from("marcacoes_ajustes_situacao")
+        .select(COLUNAS_AJUSTE)
+        .eq("empresa_id", empresa.empresa_id)
+        .eq("status", "pendente")
+        .order("criado_em", { ascending: true })
+        .limit(100);
+      if (filtro) q = q.eq("funcionario_id", filtro);
+      return q.returns<Ajuste[]>();
+    })(),
   ]);
+  const correcoes = ajustesPend ?? [];
   const nomes = new Map((funcs ?? []).map((f) => [f.id, f.nome as string]));
   const filtrado = filtro && nomes.has(filtro) ? filtro : undefined;
   const lista = linhas ?? [];
@@ -130,6 +145,39 @@ export default async function PaginaAtestados({ searchParams }: { searchParams: 
                 Ver todos
               </Link>
             </p>
+          )}
+          {correcoes.length > 0 && (
+            <section aria-labelledby="t-correcoes">
+              <h2 id="t-correcoes" className="mb-2 text-lg font-semibold">
+                Correções de batida aguardando ({correcoes.length})
+              </h2>
+              <ul className="divide-y divide-border rounded-xl border border-orange-700/30 bg-card">
+                {correcoes.map((a) => {
+                  const hora = a.tipo === "incluir" ? a.data_hora && a.fuso && horaNoFuso(a.data_hora, a.fuso) : a.marcacao_data_hora && a.marcacao_fuso && horaNoFuso(a.marcacao_data_hora, a.marcacao_fuso);
+                  const tipoB = a.tipo === "incluir" ? a.tipo_marcacao : a.marcacao_tipo;
+                  return (
+                    <li key={a.id} className="flex flex-col gap-2 p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <Link href={`/painel/batidas/funcionario/${a.funcionario_id}?mes=${a.dia.slice(0, 7)}`} className="font-semibold hover:underline">
+                            {nomes.get(a.funcionario_id) ?? "Funcionário"}
+                          </Link>
+                          <p className="text-sm text-muted-foreground">
+                            {a.tipo === "incluir" ? "Incluir batida esquecida" : "Desconsiderar batida"} ·{" "}
+                            <span className="tabular-nums">
+                              {curta(a.dia)} · {hora} {tipoB ? `(${TIPOS[tipoB].rotulo})` : ""}
+                            </span>
+                          </p>
+                        </div>
+                        {aprova && <DecidirAjuste ajuste={a.id} status="pendente" />}
+                      </div>
+                      <p className="text-xs font-medium text-primary">{a.origem === "funcionario" ? "Pedido pelo funcionário no Meu ponto" : "Lançada por um gestor"}</p>
+                      <p className="text-sm">{a.motivo}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           )}
           {pendentes.length > 0 && (
             <section aria-labelledby="t-pendentes">

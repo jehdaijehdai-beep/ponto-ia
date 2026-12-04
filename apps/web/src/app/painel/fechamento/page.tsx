@@ -25,11 +25,12 @@ export default async function PaginaFechamento() {
   });
   const inicio = `${meses.at(-1)}-01`;
 
-  const [{ data: fechs }, { data: docs }, { data: incompletos }, { data: pendentes }] = await Promise.all([
+  const [{ data: fechs }, { data: docs }, { data: incompletos }, { data: pendentes }, { data: correcoes }] = await Promise.all([
     supabase.from("fechamentos_mensais").select("id, competencia, status, fechado_em, reaberto_em, motivo_reabertura").eq("empresa_id", empresa.empresa_id).gte("competencia", inicio),
     supabase.from("fechamentos_documentos").select("id, fechamento_id, versao, codigo, gerado_em").eq("empresa_id", empresa.empresa_id).order("versao", { ascending: false }),
     supabase.from("apuracao_diaria").select("data").eq("empresa_id", empresa.empresa_id).eq("situacao", "incompleto").gte("data", inicio),
     supabase.from("tratamentos_situacao").select("data_inicio").eq("empresa_id", empresa.empresa_id).eq("status", "pendente").gte("data_fim", inicio),
+    supabase.from("marcacoes_ajustes_situacao").select("dia").eq("empresa_id", empresa.empresa_id).eq("status", "pendente").gte("dia", inicio),
   ]);
   const porMes = new Map(((fechs ?? []) as Fechamento[]).map((f) => [f.competencia.slice(0, 7), f]));
   // Só os meses desde que a empresa começou a usar o ponto (ou que já têm fechamento): nada de fechar mês vazio.
@@ -76,6 +77,10 @@ export default async function PaginaFechamento() {
             ...(() => {
               const n = (pendentes ?? []).filter((x) => (x.data_inicio as string).startsWith(m)).length;
               return n ? [`${n} atestado(s)/abono(s) aguardando aprovação`] : [];
+            })(),
+            ...(() => {
+              const n = (correcoes ?? []).filter((x) => (x.dia as string).startsWith(m)).length;
+              return n ? [`${n} correção(ões) de batida aguardando aprovação`] : [];
             })(),
           ];
           return (

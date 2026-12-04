@@ -113,7 +113,12 @@ Cada etapa segue o mesmo processo: implementar, testar, fazer commit e publicar 
    - botão "Recalcular todos";
    - fechamento só lista meses desde o início;
    - a pasta do funcionário mostra as horas trabalhadas fora do cálculo.
-2. **Etapa 2: tratamento de batidas** (E2). O RH inclui ou desconsidera batidas com motivo, a mudança aparece marcada no espelho, e o funcionário pode pedir a correção pelo Meu ponto.
+2. **Etapa 2: tratamento de batidas** (E2). O RH inclui ou desconsidera batidas com motivo, a mudança aparece marcada no espelho, e o funcionário pode pedir a correção pelo Meu ponto. **Concluída em 04/12/2026** (migration 024):
+   - a batida original nunca muda; a correção é um registro à parte (`marcacoes_ajustes`, só inserção) com motivo obrigatório e decisão separada (aprovada, recusada, cancelada);
+   - dono/admin/RH corrigem na pasta do funcionário e a correção vale na hora; a do gestor fica pendente até o RH aprovar;
+   - o funcionário pede pelo Meu ponto (últimos 30 dias, até 10 pedidos abertos), o RH recebe aviso e aprova ou recusa em Atestados;
+   - o cálculo (banco de horas, extras, faltas) usa as batidas efetivas; o espelho em PDF marca (I) incluída e (D) desconsiderada;
+   - pedidos pendentes aparecem nas pendências do fechamento; mês fechado não aceita correção.
 3. **Etapa 3: horas sincronizadas** (E5, E9). Atenção: a pasta do funcionário (Batidas → nome) ainda faz um cálculo próprio, separado do cálculo oficial. Ela vai passar a ler o cálculo oficial (`apuracao_diaria`), igual ao banco, às extras, ao fechamento e ao Meu ponto. Tela "Horas do mês", a mesma conta em todas as telas, links cruzados e DSR correto.
 4. **Etapa 4: redesign profissional** (D1 a D9). Menu lateral, cores neutras, componentes padrão, funcionário em abas, tabelas e celular.
 5. **Etapa 5: Fase 5 e IA.** Central do dia, rankings, indicadores e, se você aprovar, os recursos de IA.

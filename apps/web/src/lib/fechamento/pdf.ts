@@ -284,6 +284,7 @@ export async function gerarPdfFechamento(d: DadosFechamento, o: OpcoesPdf): Prom
   const pend = [
     ...d.funcionarios.filter((f) => f.incompletos.length).map((f) => `${f.nome}: batida faltando em ${f.incompletos.map((x) => `${x.slice(8, 10)}/${x.slice(5, 7)}`).join(", ")}`),
     ...(d.tratamentosPendentes ? [`${d.tratamentosPendentes} atestado(s)/abono(s) aguardando aprovação (não entraram no cálculo)`] : []),
+    ...(d.ajustesPendentes ? [`${d.ajustesPendentes} correção(ões) de batida aguardando aprovação (não entraram no cálculo)`] : []),
     ...(d.semJornadaComBatidas.length ? [`Com batidas, mas sem jornada cadastrada (fora do cálculo): ${d.semJornadaComBatidas.join(", ")}`] : []),
     ...(() => {
       const contestados = d.funcionarios.filter((f) => f.assinatura?.decisao === "discordo");
@@ -384,6 +385,10 @@ export async function gerarPdfFechamento(d: DadosFechamento, o: OpcoesPdf): Prom
       { tamanho: 8.5, negrito: true, entrelinha: 12 },
     );
     e.pular(2);
+    if (f.dias.some((l) => /\((I|D)\)/.test(`${l.entrada}${l.saidaAlmoco}${l.voltaAlmoco}${l.saida}`))) {
+      e.texto("(I) batida incluída pelo empregador · (D) batida desconsiderada pelo empregador (a marcação original continua no registro).", { tamanho: 7.5, cor: COR.suave, maxLargura: e.largura });
+      e.pular(12);
+    }
     e.texto(`Banco de horas: anterior ${comSinal(f.bancoAnteriorMin)} · movimento ${comSinal(f.bancoMovimentoMin)} · atual ${comSinal(f.bancoAtualMin)}`, { tamanho: 8.5, maxLargura: e.largura });
     e.pular(18);
     const meio = MARGEM + e.largura / 2;

@@ -21,6 +21,7 @@ it.skipIf(!process.env.GERAR_EXEMPLO)("gera PDF de exemplo", async () => {
     regras: { atividade: "comercio", tolerancia_marcacao_min: 5, tolerancia_dia_min: 10, destino_saldo: "banco", prazo_banco: "6m", perc_extra_util: 50, perc_extra_repouso: 100, norma_coletiva_8h24: false, regime_compensatorio_cct: false, regra_8h24_stf: false, divisor_convencao: null, inicio_apuracao: "2026-01-01" },
     funcionarios: [f("João Pereira da Silva", "Padeiro", 150.5), f("Maria Aparecida Souza", "Atendente", null)],
     tratamentosPendentes: 1,
+    ajustesPendentes: 0,
     semJornadaComBatidas: [],
   };
   const bytes = await gerarPdfFechamento(d, { codigo: "7f3ac91e0b2d4e6f8a1c3b5d7e9f0a2b", urlValidacao: "https://ponto-ia-eight.vercel.app/fechamento/7f3ac91e0b2d4e6f8a1c3b5d7e9f0a2b", geradoEm: new Date(), versao: 1 });

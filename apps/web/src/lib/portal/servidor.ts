@@ -45,3 +45,17 @@ export async function carregarAtestados(): Promise<MeuAtestado[]> {
   const { data } = await sessao.supabase.rpc("meus_atestados");
   return (data ?? []) as MeuAtestado[];
 }
+
+export type MeuAjuste = {
+  id: string; tipo: "incluir" | "desconsiderar"; dia: string; data_hora: string | null; fuso: string | null;
+  tipo_marcacao: "entrada" | "saida_almoco" | "volta_almoco" | "saida" | null; marcacao_nsr: number | null; marcacao_data_hora: string | null;
+  motivo: string; origem: "painel" | "funcionario"; status: "pendente" | "aprovado" | "recusado" | "cancelado"; comentario_decisao: string | null; criado_em: string;
+};
+
+/** Correções de batida do próprio funcionário no período (pedidas por ele ou lançadas pelo RH). */
+export async function carregarAjustes(de: string, ate: string): Promise<MeuAjuste[]> {
+  const sessao = await obterSessao();
+  if (!sessao) return [];
+  const { data } = await sessao.supabase.rpc("meus_ajustes", { p_de: de, p_ate: ate });
+  return (data ?? []) as MeuAjuste[];
+}

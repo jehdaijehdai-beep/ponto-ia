@@ -20,6 +20,7 @@ const dados: DadosFechamento = {
   regras: { atividade: "comercio", tolerancia_marcacao_min: 5, tolerancia_dia_min: 10, destino_saldo: "banco", prazo_banco: "6m", perc_extra_util: 50, perc_extra_repouso: 100, norma_coletiva_8h24: false, regime_compensatorio_cct: false, regra_8h24_stf: false, divisor_convencao: null, inicio_apuracao: "2026-01-01" },
   funcionarios: [func("João Pereira da Silva"), func("=HYPERLINK(\"x\")")],
   tratamentosPendentes: 1,
+  ajustesPendentes: 0,
   semJornadaComBatidas: ["Maria Aparecida Souza"],
 };
 const opcoes = { codigo: "0123456789abcdef0123456789abcdef", urlValidacao: "https://ponto-ia-eight.vercel.app/fechamento/0123456789abcdef0123456789abcdef", geradoEm: new Date("2026-12-01T09:00:00Z"), versao: 1 };

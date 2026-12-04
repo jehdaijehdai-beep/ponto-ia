@@ -8,6 +8,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { obterSessao } from "@/lib/auth/dal";
 import { detectarTipoImagem } from "@/lib/imagem";
+import { instanteNoFuso } from "@/lib/ajustes";
 import { notificarRh } from "@/lib/push";
 import { captchaAtivo, hashEmail, obterIp, verificarCaptcha } from "@/lib/seguranca";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
@@ -254,4 +255,54 @@ export async function enviarAtestadoPortal(_anterior: EstadoAtestado, formData: 
   );
   revalidatePath("/meu-ponto/atestados");
   return { sucesso: "Documento enviado! O RH vai conferir e aprovar." };
+}
+
+export type EstadoPedidoAjuste = { erro?: string; sucesso?: string };
+
+const motivoPedido = z.string().trim().min(10, "Explique o que aconteceu (mínimo de 10 letras).").max(300, "Motivo muito longo.");
+const esquemaPedido = z.discriminatedUnion("tipo", [
+  z.object({
+    tipo: z.literal("incluir"),
+    dia: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    hora: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Informe o horário em que você chegou ou saiu."),
+    tipo_marcacao: z.enum(["entrada", "saida_almoco", "volta_almoco", "saida"], { error: "Escolha o tipo da batida." }),
+    motivo: motivoPedido,
+  }),
+  z.object({
+    tipo: z.literal("desconsiderar"),
+    nsr: z.coerce.number().int().positive({ error: "Escolha a batida errada." }),
+    motivo: motivoPedido,
+  }),
+]);
+
+/** Pedido de correção de batida pelo Meu ponto: fica pendente até o RH aprovar. */
+export async function pedirAjustePortal(_anterior: EstadoPedidoAjuste, formData: FormData): Promise<EstadoPedidoAjuste> {
+  const sessao = await obterSessao();
+  if (!sessao?.portal) redirect("/meu-ponto/entrar");
+  const v = esquemaPedido.safeParse(Object.fromEntries(formData));
+  if (!v.success) return { erro: v.error.issues[0]?.message ?? "Confira os campos." };
+  const d = v.data;
+  const hoje = new Date().toISOString().slice(0, 10);
+  const { data } = await sessao.supabase.rpc("meu_ponto", { p_de: hoje, p_ate: hoje });
+  const funcionario = (data as { funcionario?: { id: string; nome: string; fuso: string } } | null)?.funcionario;
+  if (!funcionario) return { erro: "O seu acesso está bloqueado. Fale com o RH." };
+
+  const { error } = await sessao.supabase.rpc("solicitar_ajuste", {
+    p_tipo: d.tipo,
+    p_nsr: d.tipo === "desconsiderar" ? d.nsr : null,
+    p_data_hora: d.tipo === "incluir" ? instanteNoFuso(d.dia, d.hora, funcionario.fuso) : null,
+    p_tipo_marcacao: d.tipo === "incluir" ? d.tipo_marcacao : null,
+    p_motivo: d.motivo,
+  });
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível enviar agora. Tente de novo.") };
+  after(() =>
+    notificarRh(funcionario.id, "ajuste_portal", {
+      titulo: `${funcionario.nome} pediu correção de batida`,
+      tituloSemNome: "Um funcionário pediu correção de batida",
+      corpo: "Aguardando a sua aprovação em Atestados.",
+      url: "/painel/atestados",
+    }),
+  );
+  revalidatePath("/meu-ponto", "layout");
+  return { sucesso: "Pedido enviado! Vale depois que o RH aprovar." };
 }

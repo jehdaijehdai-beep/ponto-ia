@@ -56,6 +56,7 @@ export type DadosFechamento = {
   regras: RegrasEmpresa;
   funcionarios: FuncionarioFechamento[];
   tratamentosPendentes: number;
+  ajustesPendentes: number;
   semJornadaComBatidas: string[];
 };
 
@@ -126,6 +127,19 @@ export async function carregarDadosFechamento(supabase: Supa, empresaId: string,
       .range(de, ate),
   );
   if (!empresa) throw new Error("Empresa não encontrada.");
+  // Correções de batida do mês (Portaria 671: a original fica; a incluída e a desconsiderada aparecem marcadas).
+  const ajustes = await todas<{ funcionario_id: string; tipo: "incluir" | "desconsiderar"; dia: string; data_hora: string | null; fuso: string | null; tipo_marcacao: string | null; marcacao_id: string | null; status: string }>((de, ate) =>
+    supabase
+      .from("marcacoes_ajustes_situacao")
+      .select("funcionario_id, tipo, dia, data_hora, fuso, tipo_marcacao, marcacao_id, status")
+      .eq("empresa_id", empresaId)
+      .gte("dia", primeiro)
+      .lte("dia", ultimo)
+      .in("status", ["aprovado", "pendente"])
+      .order("id")
+      .range(de, ate),
+  );
+  const aprovados = ajustes.filter((a) => a.status === "aprovado");
 
   const lista = (funcs ?? []) as unknown as { id: string; nome: string; cpf_mascarado: string; cargo: string | null; filial_id: string; filiais: { nome: string } | null }[];
   const comApuracao = new Set(apuracoes.map((a) => a.funcionario_id));
@@ -134,22 +148,29 @@ export async function carregarDadosFechamento(supabase: Supa, empresaId: string,
 
   for (const f of lista) {
     // Batidas originais do mês (uma consulta por funcionário, paginada).
-    const batidas = await todas<{ tipo: string; data_hora: string; fuso: string }>((de, ate) =>
+    const batidas = await todas<{ id: string; tipo: string; data_hora: string; fuso: string }>((de, ate) =>
       supabase
         .from("marcacoes")
-        .select("tipo, data_hora, fuso")
+        .select("id, tipo, data_hora, fuso")
         .eq("funcionario_id", f.id)
         .gte("data_hora", new Date(`${primeiro}T00:00:00-02:00`).toISOString())
         .lte("data_hora", new Date(`${ultimo}T23:59:59-05:00`).toISOString())
         .order("data_hora")
         .range(de, ate),
     );
-    const porDia = new Map<string, { tipo: string; hora: string }[]>();
+    const ajFunc = aprovados.filter((a) => a.funcionario_id === f.id);
+    const desconsideradas = new Set(ajFunc.filter((a) => a.tipo === "desconsiderar").map((a) => a.marcacao_id));
+    const porDia = new Map<string, { tipo: string; hora: string; instante: string }[]>();
+    const poe = (d: string, x: { tipo: string; hora: string; instante: string }) => porDia.set(d, [...(porDia.get(d) ?? []), x]);
     for (const b of batidas) {
       const d = diaNoFuso(b.data_hora, b.fuso);
       if (d < primeiro || d > ultimo) continue;
-      porDia.set(d, [...(porDia.get(d) ?? []), { tipo: b.tipo, hora: horaNoFuso(b.data_hora, b.fuso) }]);
+      poe(d, { tipo: b.tipo, hora: horaNoFuso(b.data_hora, b.fuso) + (desconsideradas.has(b.id) ? " (D)" : ""), instante: b.data_hora });
     }
+    for (const a of ajFunc) {
+      if (a.tipo === "incluir" && a.data_hora && a.fuso && a.tipo_marcacao) poe(a.dia, { tipo: a.tipo_marcacao, hora: `${horaNoFuso(a.data_hora, a.fuso)} (I)`, instante: a.data_hora });
+    }
+    for (const l of porDia.values()) l.sort((x, y) => x.instante.localeCompare(y.instante));
     if (!comApuracao.has(f.id)) {
       if (porDia.size) semJornadaComBatidas.push(f.nome);
       continue;
@@ -159,7 +180,7 @@ export async function carregarDadosFechamento(supabase: Supa, empresaId: string,
     const doFunc = tratamentos.filter((t) => t.funcionario_id === f.id && t.status === "aprovado");
     const feriadoDe = (d: string) =>
       feriados.find((x) => x.data === d && x.tipo === "feriado" && (!x.filial_id || x.filial_id === f.filial_id))?.descricao;
-    const horas = (lista: { tipo: string; hora: string }[] | undefined, tipo: string) =>
+    const horas = (lista: { tipo: string; hora: string; instante: string }[] | undefined, tipo: string) =>
       (lista ?? []).filter((b) => b.tipo === tipo).map((b) => b.hora).join(" / ");
 
     const escalaFunc = escala.filter((x) => x.funcionario_id === f.id);
@@ -178,6 +199,7 @@ export async function carregarDadosFechamento(supabase: Supa, empresaId: string,
         a.situacao === "incompleto" ? OCORRENCIA_SITUACAO.incompleto : "",
         a.situacao === "repouso" && a.trabalhado_min > 0 ? "Trabalho em folga/feriado" : "",
         a.atraso_min > 0 ? `Atraso ${a.atraso_min} min` : "",
+        ajFunc.some((x) => x.dia === a.data) ? "Batida corrigida pelo empregador" : "",
       ].filter(Boolean);
       return {
         data: a.data,
@@ -251,6 +273,7 @@ export async function carregarDadosFechamento(supabase: Supa, empresaId: string,
     regras,
     funcionarios,
     tratamentosPendentes: tratamentos.filter((t) => t.status === "pendente").length,
+    ajustesPendentes: ajustes.filter((a) => a.status === "pendente").length,
     semJornadaComBatidas,
   };
 }

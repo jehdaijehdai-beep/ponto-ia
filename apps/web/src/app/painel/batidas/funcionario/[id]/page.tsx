@@ -5,9 +5,12 @@ import { notFound } from "next/navigation";
 import { BotaoRecalcular } from "@/components/banco-horas/botao-recalcular";
 import { BotaoCompensar } from "@/components/escala/botao-compensar";
 import { CelulaBatidas } from "@/components/batidas/celula-batidas";
+import { CorrigirDia } from "@/components/batidas/corrigir-dia";
+import { DecidirAjuste } from "@/components/batidas/decidir-ajuste";
+import { batidasEfetivas, COLUNAS_AJUSTE, ROTULO_STATUS_AJUSTE, type Ajuste } from "@/lib/ajustes";
 import { ORDEM_TIPOS, TIPOS } from "@/components/quiosque/tipos";
 import { exigirPainel } from "@/lib/auth/dal";
-import { buscarBatidas, diaNoFuso, formatarDia, MES_REGEX, porTipo, somarDias, type Batida } from "@/lib/batidas";
+import { buscarBatidas, diaNoFuso, formatarDia, horaNoFuso, MES_REGEX, porTipo, somarDias, type Batida } from "@/lib/batidas";
 import { apurarDia, totalizar, type ApuracaoDia } from "@/lib/jornada/apuracao";
 import { alertasFuncionamento, feriadosDaFilial, tratamentoDoDia, type HorarioFuncionamento } from "@/lib/jornada/calendario";
 import { ROTULO_LANCAMENTO } from "@/lib/jornada/banco";
@@ -92,6 +95,12 @@ export default async function PastaFuncionario({
     veValores ? carregarRemuneracoes(supabase, empresa.empresa_id, f.id) : Promise.resolve([]),
     supabase.from("fechamentos_mensais").select("status, fechado_em").eq("empresa_id", empresa.empresa_id).eq("competencia", primeiro).eq("status", "fechado").maybeSingle(),
   ]);
+  // Correções de batida do mês (incluir esquecida / desconsiderar errada).
+  const { data: ajustesMes } = await supabase.from("marcacoes_ajustes_situacao").select(COLUNAS_AJUSTE).eq("funcionario_id", f.id).gte("dia", primeiro).lte("dia", ultimoDoMes).order("criado_em", { ascending: false });
+  const ajustes = (ajustesMes ?? []) as Ajuste[];
+  const ajustesVivos = ajustes.filter((a) => a.status === "aprovado" || a.status === "pendente");
+  const ajustesDoDia = (d: string) => ajustesVivos.filter((a) => a.dia === d);
+  const podeCorrigir = ["dono", "admin", "rh", "gestor"].includes(empresa.perfil);
   const saldo = saldos[0] ?? { saldo_antigo_min: 0, saldo_novo_min: 0, saldo_total_min: 0, atualizado_em: null };
   const feriados = feriadosDaFilial(listaFeriados, f.filial_id);
   // Escala da semana inteira (a compensação pode cair no mês vizinho, na mesma semana).
@@ -127,7 +136,7 @@ export default async function PastaFuncionario({
     const motivoFora = !regras.inicio_apuracao || d < regras.inicio_apuracao ? "antes do início" : f.data_admissao && d < f.data_admissao ? "antes da admissão" : !j ? "sem jornada" : null;
     if (motivoFora || !j) {
       apuracoes.set(d, null);
-      const marcs = (porDia.get(d) ?? []).map((b) => ({ tipo: b.tipo, minutos: minutosLocais(b.data_hora, b.fuso) }));
+      const marcs = batidasEfetivas(porDia.get(d) ?? [], ajustesDoDia(d)).map((b) => ({ tipo: b.tipo, minutos: minutosLocais(b.data_hora, b.fuso) }));
       if (marcs.length) {
         const t = apurarDia({ jornadaDia: null, marcacoes: marcs, ehFeriado: false, tratamento: null, momento: d === hoje ? "hoje" : "passado", toleranciaMarcacaoMin: 0, toleranciaDiaMin: 0 }).trabalhadoMin;
         trabalhadoForaMin += t;
@@ -136,7 +145,7 @@ export default async function PastaFuncionario({
       continue;
     }
     const indice = (new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7; // seg = 0
-    const marcacoes = (porDia.get(d) ?? []).map((b) => ({ tipo: b.tipo, minutos: minutosLocais(b.data_hora, b.fuso) }));
+    const marcacoes = batidasEfetivas(porDia.get(d) ?? [], ajustesDoDia(d)).map((b) => ({ tipo: b.tipo, minutos: minutosLocais(b.data_hora, b.fuso) }));
     // Folga da escala = dia de repouso. Repouso/feriado compensado na semana vale como dia normal
     // com o horário do dia que virou folga (sem dobra — Portaria MTE 2.041/2026 art. 5º §6º).
     let jornadaDia = folgasEscala.has(d) ? null : j.dias[indice];
@@ -316,13 +325,28 @@ export default async function PastaFuncionario({
               const diaCurto = formatarDia(d, { dateStyle: "short" });
               return (
                 <tr key={d} className={fimDeSemana && doDia.length === 0 ? "bg-muted/30" : ""}>
-                  <th scope="row" className="px-2 py-2 text-left font-normal whitespace-nowrap sm:px-4">
+                  <th scope="row" className="px-2 py-2 text-left align-top font-normal whitespace-nowrap sm:px-4">
                     <span className="font-semibold tabular-nums">{formatarDia(d, { day: "2-digit", month: "2-digit" })}</span>{" "}
                     <span className="block text-muted-foreground sm:inline">{formatarDia(d, { weekday: "short" })}</span>
+                    {podeCorrigir && !fechamento && (
+                      <span className="block">
+                        <CorrigirDia
+                          funcionarioId={f.id}
+                          nome={f.nome}
+                          dia={d}
+                          rotuloDia={formatarDia(d, { weekday: "long", day: "2-digit", month: "2-digit" })}
+                          batidas={doDia
+                            .filter((b) => !ajustesVivos.some((a) => a.marcacao_id === b.id))
+                            .map((b) => ({ id: b.id, hora: horaNoFuso(b.data_hora, b.fuso), tipo: b.tipo }))}
+                          sugestao={ORDEM_TIPOS.find((t) => !grupos[t].length && !ajustesDoDia(d).some((a) => a.tipo_marcacao === t))}
+                          aprovaDireto={gere}
+                        />
+                      </span>
+                    )}
                   </th>
                   {ORDEM_TIPOS.map((t) => (
                     <td key={t} className="px-0 py-1.5 align-top sm:px-2">
-                      <CelulaBatidas batidas={grupos[t]} tipo={t} nome={f.nome} dia={diaCurto} />
+                      <CelulaBatidas batidas={grupos[t]} tipo={t} nome={f.nome} dia={diaCurto} ajustes={ajustesDoDia(d)} />
                     </td>
                   ))}
                   <td className="px-1 py-2 text-right align-top whitespace-nowrap sm:px-3">
@@ -337,6 +361,41 @@ export default async function PastaFuncionario({
           </tbody>
         </table>
       </div>
+
+      {ajustes.length > 0 && (
+        <section aria-labelledby="t-ajustes" className="rounded-xl border border-border bg-card p-4">
+          <h2 id="t-ajustes" className="mb-1 flex items-center gap-2 font-semibold">
+            <FilePlus2 className="size-4 text-primary" aria-hidden="true" /> Correções de batida do mês
+          </h2>
+          <p className="mb-3 text-sm text-muted-foreground">A batida original nunca é apagada. As correções aprovadas entram no cálculo e aparecem no espelho como incluídas ou desconsideradas.</p>
+          <ul className="divide-y divide-border">
+            {ajustes.map((a) => (
+              <li key={a.id} className="flex flex-wrap items-start justify-between gap-3 py-2.5 text-sm">
+                <span className="min-w-0 flex-1">
+                  <strong className="tabular-nums">{formatarDia(a.dia, { day: "2-digit", month: "2-digit" })}</strong>{" "}
+                  {a.tipo === "incluir"
+                    ? `Incluir ${TIPOS[a.tipo_marcacao!].rotulo.toLowerCase()} às ${horaNoFuso(a.data_hora!, a.fuso!)}`
+                    : `Desconsiderar ${TIPOS[a.marcacao_tipo!].rotulo.toLowerCase()} das ${horaNoFuso(a.marcacao_data_hora!, a.marcacao_fuso!)}`}
+                  <span className="block text-muted-foreground">
+                    “{a.motivo}” · {a.origem === "funcionario" ? "pedido pelo funcionário no Meu ponto" : "lançado no painel"}
+                    {a.comentario_decisao && ` · resposta: “${a.comentario_decisao}”`}
+                  </span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
+                      a.status === "aprovado" ? "bg-green-50 text-green-800" : a.status === "pendente" ? "bg-orange-50 text-orange-800" : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {ROTULO_STATUS_AJUSTE[a.status]}
+                  </span>
+                  {gere && !fechamento && (a.status === "pendente" || a.status === "aprovado") && <DecidirAjuste ajuste={a.id} status={a.status} />}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {ocorrencias.length > 0 && (
         <section aria-labelledby="t-ocorrencias" className="rounded-xl border border-border bg-card p-4">
