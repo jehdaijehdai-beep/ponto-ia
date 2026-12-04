@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { exigirPerfil, PODE_GERENCIAR } from "@/lib/auth/dal";
+import { diaNoFuso } from "@/lib/batidas";
 import { cargaSemanal, type Dias } from "@/lib/jornada/jornada";
 
 export type EstadoJornada = { erro?: string; sucesso?: string };
@@ -41,9 +42,18 @@ export async function salvarJornada(dados: unknown): Promise<EstadoJornada> {
   });
   if (error) return { erro: error.code === "P0001" ? error.message : error.code === "42501" ? "Você não tem permissão." : "Não foi possível salvar a jornada." };
 
-  revalidatePath(`/painel/funcionarios/${v.data.funcionario}`);
-  revalidatePath("/painel/adequacao");
-  return { sucesso: "Jornada salva. O histórico anterior foi mantido." };
+  // A jornada é usada em várias abas (batidas, escala, banco de horas, horas extras, adequação, fechamento)
+  // e no Meu ponto do funcionário: atualiza todas.
+  revalidatePath("/painel", "layout");
+  revalidatePath("/meu-ponto", "layout");
+  const hoje = diaNoFuso(new Date());
+  const data = v.data.vigente_desde.split("-").reverse().join("/");
+  return {
+    sucesso:
+      v.data.vigente_desde > hoje
+        ? `Jornada salva. Começa a valer em ${data}; até lá continua a atual.`
+        : `Jornada salva e já em uso desde ${data} nas batidas, escala, banco de horas e no Meu ponto.`,
+  };
 }
 
 const esquemaRegras = z.object({

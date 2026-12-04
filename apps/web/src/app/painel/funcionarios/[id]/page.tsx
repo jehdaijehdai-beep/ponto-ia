@@ -48,7 +48,16 @@ export default async function PaginaEditarFuncionario({ params }: { params: Prom
   ]);
   const dataHora = (iso: string | null) =>
     iso ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(iso)) : null;
-  const atual = jornadaVigente(jornadas, hoje) ?? jornadas[jornadas.length - 1] ?? null;
+  const vigenteHoje = jornadaVigente(jornadas, hoje);
+  // O formulário abre com a última jornada salva (mesmo que comece no futuro), para a alteração não "sumir".
+  const ultimaSalva = jornadas.reduce<(typeof jornadas)[number] | null>(
+    // Empate (mesmo salvamento gera cópias nas datas agendadas): fica a de data mais cedo, que é a que o usuário escolheu.
+    (m, j) => (!m || j.criado_em > m.criado_em || (j.criado_em === m.criado_em && j.vigente_desde < m.vigente_desde) ? j : m),
+    null,
+  );
+  const atual = ultimaSalva ?? vigenteHoje;
+  // Registro substituído: outro, salvo depois, já vale na mesma data ou antes.
+  const substituida = (j: (typeof jornadas)[number]) => jornadas.some((o) => o.criado_em > j.criado_em && o.vigente_desde <= j.vigente_desde);
   const brData = (iso: string) => iso.split("-").reverse().join("/");
 
   const { data: historico } = await supabase
@@ -90,6 +99,15 @@ export default async function PaginaEditarFuncionario({ params }: { params: Prom
           <p className="mb-4 text-sm text-muted-foreground">
             Base do cálculo de horas extras, atrasos e banco de horas. Mudar a jornada cria um novo registro a partir de uma data; o histórico é mantido.
           </p>
+          {atual && atual.vigente_desde > hoje && (
+            <p className="mb-4 rounded-lg bg-muted px-3 py-2 text-sm">
+              A última jornada salva começa a valer em <strong>{brData(atual.vigente_desde)}</strong>.{" "}
+              {vigenteHoje
+                ? `Até lá vale a anterior (${ROTULO_TIPO[vigenteHoje.tipo]} · ${formatarMinutos(vigenteHoje.carga_semanal_min)}/semana).`
+                : "Até lá o funcionário fica sem jornada cadastrada."}{" "}
+              Para valer já, mude “Vale a partir de” para hoje e salve.
+            </p>
+          )}
           <FormJornada
             funcionarioId={f.id}
             inicial={atual ? { tipo: atual.tipo, dias: atual.dias } : null}
@@ -101,8 +119,9 @@ export default async function PaginaEditarFuncionario({ params }: { params: Prom
               <summary className="cursor-pointer font-medium text-muted-foreground">Histórico de jornadas ({jornadas.length})</summary>
               <ul className="mt-2 space-y-1">
                 {jornadas.map((j) => (
-                  <li key={j.id} className="text-muted-foreground">
+                  <li key={j.id} className={substituida(j) ? "text-muted-foreground/70 line-through" : "text-muted-foreground"}>
                     A partir de <strong className="text-foreground">{brData(j.vigente_desde)}</strong> — {ROTULO_TIPO[j.tipo]} · {formatarMinutos(j.carga_semanal_min)}/semana
+                    {substituida(j) && <span className="no-underline"> (substituída)</span>}
                   </li>
                 ))}
               </ul>

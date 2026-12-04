@@ -21,7 +21,8 @@ const campo = "min-h-11 w-full rounded-lg border border-border bg-card px-2 text
 export function FormJornada({ funcionarioId, inicial, regras, hoje }: Props) {
   const [tipo, setTipo] = useState<TipoJornada>(inicial?.tipo ?? "5x2");
   const [dias, setDias] = useState<Dias>(inicial?.dias ?? MODELOS[0].dias);
-  const [vigente, setVigente] = useState(hoje < MARCOS.inicio5x2 ? MARCOS.inicio5x2 : hoje);
+  // Padrão: vale a partir de hoje, para as outras abas (batidas, escala, banco de horas, Meu ponto) já usarem.
+  const [vigente, setVigente] = useState(hoje);
   const [estado, setEstado] = useState<EstadoJornada>({});
   const [salvando, iniciar] = useTransition();
 
@@ -30,26 +31,29 @@ export function FormJornada({ funcionarioId, inicial, regras, hoje }: Props) {
   const verificacoes = useMemo(() => {
     const opcoes = { minutosPorDia: minutosPorDia(dias), regimeCompensatorioCct: regras.regime_compensatorio_cct, normaColetiva8h24: regras.norma_coletiva_8h24 };
     const lista = [{ titulo: `A partir de ${vigente.split("-").reverse().join("/")}`, r: verificarSemana({ ...opcoes, data: vigente }) }];
+    if (vigente < MARCOS.inicio5x2) lista.push({ titulo: "A partir de 16/12/2026 (5x2)", r: verificarSemana({ ...opcoes, data: MARCOS.inicio5x2 }) });
     if (vigente < MARCOS.inicio40h) lista.push({ titulo: "A partir de 16/12/2027 (40h)", r: verificarSemana({ ...opcoes, data: MARCOS.inicio40h }) });
     return lista;
   }, [dias, vigente, regras]);
 
-  const mudarDia = (i: number, campoNome: "entrada" | "saida_intervalo" | "volta_intervalo" | "saida", valor: string) =>
+  const mudarDia = (i: number, campoNome: "entrada" | "saida_intervalo" | "volta_intervalo" | "saida", valor: string) => {
+    setEstado({});
     // Entrada/saída guardam "" enquanto vazias (o cálculo trata como 0); intervalo vazio vira null.
     setDias((atual) =>
       atual.map((d, k) =>
         k === i && d ? { ...d, [campoNome]: campoNome === "entrada" || campoNome === "saida" ? valor : valor || null } : d,
       ) as Dias,
     );
-  const alternarDia = (i: number, trabalha: boolean) =>
+  };
+  const alternarDia = (i: number, trabalha: boolean) => {
+    setEstado({});
     setDias((atual) =>
       atual.map((d, k) => (k === i ? (trabalha ? { entrada: "08:00", saida_intervalo: "12:00", volta_intervalo: "13:00", saida: "17:00" } : null) : d)) as Dias,
     );
+  };
 
   return (
     <div className="flex flex-col gap-5">
-      {estado.erro && <Aviso tipo="erro">{estado.erro}</Aviso>}
-      {estado.sucesso && <Aviso tipo="sucesso">{estado.sucesso}</Aviso>}
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-sm font-medium">Começar de um modelo</legend>
@@ -123,6 +127,9 @@ export function FormJornada({ funcionarioId, inicial, regras, hoje }: Props) {
         <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
           Vale a partir de
           <input type="date" value={vigente} onChange={(e) => setVigente(e.target.value)} className="min-h-11 rounded-lg border border-border bg-card px-3 font-normal" />
+          <span className="text-xs font-normal text-muted-foreground">
+            {vigente > hoje ? "Data futura: até lá continua valendo a jornada atual." : "Já vale nas batidas, escala, banco de horas e no Meu ponto."}
+          </span>
         </label>
       </div>
 
@@ -131,6 +138,12 @@ export function FormJornada({ funcionarioId, inicial, regras, hoje }: Props) {
         {verificacoes.map(({ titulo, r }) => (
           <ResultadoVerificacaoView key={titulo} titulo={titulo} r={r} />
         ))}
+      </div>
+
+      {/* A mensagem fica junto do botão: no fim de um formulário longo, um aviso no topo passa despercebido. */}
+      <div aria-live="polite" className="flex flex-col gap-2 empty:hidden">
+        {estado.erro && <Aviso tipo="erro">{estado.erro}</Aviso>}
+        {estado.sucesso && <Aviso tipo="sucesso">{estado.sucesso}</Aviso>}
       </div>
 
       <Botao
