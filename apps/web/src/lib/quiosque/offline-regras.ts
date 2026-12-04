@@ -1,12 +1,11 @@
 /**
  * Regras do modo offline do tablet (funções puras, testadas em __tests__/offline-regras.test.ts).
- * Decisões do dono do produto (04/12/2026): nome + PIN + selfie; até 7 dias e 500 batidas sem internet.
+ * Decisões do dono do produto (04/12/2026): nome + PIN + selfie. Sem bloqueio: avisos com 24 h e com 7 dias / 500 batidas.
  */
 import type { TipoMarcacao } from "@/components/quiosque/tipos";
 
 export const LIMITE_ITENS = 500;
 export const LIMITE_DIAS = 7;
-const DIA_MS = 86_400_000;
 
 /**
  * Base do relógio: a hora do servidor na última conexão e, no mesmo instante, o relógio que não volta
@@ -27,12 +26,19 @@ export function instanteOffline(base: BaseRelogio, agoraMonotonico: number, agor
   return { instante: Math.floor(instante / 1000) * 1000, fonte: usarMonotonico ? "monotonico" : "dispositivo" };
 }
 
-/** Ainda cabe mais uma batida sem internet? (até 500 batidas e até 7 dias desde a mais antiga) */
-export function podeGuardar(quantidade: number, maisAntiga: number | null, agora: number): { ok: true } | { ok: false; motivo: string } {
-  if (quantidade >= LIMITE_ITENS) return { ok: false, motivo: `O tablet já guardou ${LIMITE_ITENS} batidas sem internet. Ligue a internet para enviar antes de continuar.` };
-  if (maisAntiga !== null && agora - maisAntiga >= LIMITE_DIAS * DIA_MS)
-    return { ok: false, motivo: `O tablet está sem internet há ${LIMITE_DIAS} dias. Ligue a internet para enviar as batidas antes de continuar.` };
-  return { ok: true };
+/**
+ * Aviso de tempo sem internet. O tablet NUNCA bloqueia a batida (Portaria 671: o sistema não pode restringir
+ * a marcação); só avisa, cada vez mais forte:
+ *  - "atrasado": mais de 24 h sem enviar (o comprovante tem de chegar ao funcionário em até 48 h);
+ *  - "urgente": 7 dias ou 500 batidas guardadas.
+ * `desde`: a batida guardada mais antiga ou a última conexão com o servidor (a mais antiga das duas).
+ */
+export function avisoOffline(quantidade: number, desde: number | null, agora: number): { nivel: "ok" | "atrasado" | "urgente"; texto: string | null } {
+  const horas = desde === null ? 0 : (agora - desde) / 3_600_000;
+  if (quantidade >= LIMITE_ITENS || horas >= LIMITE_DIAS * 24)
+    return { nivel: "urgente", texto: `Sem internet há ${Math.floor(horas / 24)} dias. As batidas continuam sendo guardadas, mas ligue a internet do tablet com urgência para enviá-las.` };
+  if (horas >= 24) return { nivel: "atrasado", texto: "Sem internet há mais de 24 horas. Os comprovantes dos funcionários estão atrasados: ligue a internet do tablet." };
+  return { nivel: "ok", texto: null };
 }
 
 /** Sugestão da próxima batida sem consultar o servidor: segue a ordem a partir da última guardada hoje. */

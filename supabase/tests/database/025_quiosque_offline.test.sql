@@ -75,8 +75,8 @@ select is(public.quiosque_registrar_offline((select valor from t where chave = '
   (select valor::uuid from t where chave = 'func'), 'entrada', now() - interval '30 minutes', now(), (select valor from t where chave = 'pin'), null) ->> 'status',
   'recusada', 'Item já recusado continua recusado (o reenvio não troca o PIN)');
 select is(public.quiosque_registrar_offline((select valor from t where chave = 'token'), gen_random_uuid(),
-  (select valor::uuid from t where chave = 'func'), 'entrada', now() - interval '8 days', now(), (select valor from t where chave = 'pin'), null) ->> 'motivo',
-  'fora_do_prazo', 'Mais de 7 dias: recusada');
+  (select valor::uuid from t where chave = 'func'), 'entrada', now() - interval '8 days', now(), (select valor from t where chave = 'pin'), null) ->> 'status',
+  'ok', 'Mais de 7 dias: gravada mesmo assim (Portaria 671: não descartar marcação)');
 select is(public.quiosque_registrar_offline((select valor from t where chave = 'token'), gen_random_uuid(),
   (select valor::uuid from t where chave = 'func'), 'entrada', now() + interval '1 hour', now(), (select valor from t where chave = 'pin'), null) ->> 'motivo',
   'hora_invalida', 'Hora no futuro: recusada');
@@ -89,7 +89,7 @@ select is(public.quiosque_chave_offline('-----BEGIN PRIVATE KEY-----B'), '-----B
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a2500000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal2"}', true);
-select is((select count(*)::int from public.quiosque_offline_recusas), 3, 'Admin da empresa vê as batidas offline recusadas');
+select is((select count(*)::int from public.quiosque_offline_recusas), 2, 'Admin da empresa vê as batidas offline recusadas');
 select set_config('request.jwt.claims', '{"sub":"a2500000-0000-0000-0000-000000000002","role":"authenticated","aal":"aal2"}', true);
 select is((select count(*)::int from public.quiosque_offline_recusas), 0, 'Outra empresa não vê as recusas');
 

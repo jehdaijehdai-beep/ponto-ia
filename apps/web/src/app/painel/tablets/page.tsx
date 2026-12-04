@@ -12,7 +12,7 @@ const formato = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle
 const OFFLINE_MS = 10 * 60_000;
 const MOTIVO_RECUSA: Record<string, string> = {
   pin_incorreto: "PIN errado",
-  fora_do_prazo: "chegou depois de 7 dias",
+  fora_do_prazo: "chegou depois de 7 dias (regra antiga)",
   hora_invalida: "hora inválida (relógio do tablet)",
   funcionario_invalido: "funcionário não encontrado",
 };
@@ -73,7 +73,8 @@ export default async function PaginaTablets() {
                       <span className="rounded-full bg-green-50 px-2 py-0.5 text-xs font-semibold text-green-800">● Online</span>
                     ) : (
                       <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 text-xs font-semibold text-orange-900">
-                        <WifiOff className="size-3" aria-hidden="true" /> Sem sinal
+                        <WifiOff className="size-3" aria-hidden="true" />
+                        {t.ultimo_heartbeat && agora - new Date(t.ultimo_heartbeat).getTime() >= 24 * 3_600_000 ? "Sem sinal há mais de 24 h" : "Sem sinal"}
                       </span>
                     )}
                   </p>
@@ -102,7 +103,7 @@ export default async function PaginaTablets() {
         </ul>
         <p className="flex items-start gap-2 text-sm text-muted-foreground">
           <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          Sem internet, o tablet continua registrando (nome + PIN + selfie) por até 7 dias ou 500 batidas e envia sozinho quando a conexão volta, com a hora certa.
+          Sem internet, o tablet continua registrando (nome + PIN + selfie), sem limite, e envia sozinho quando a conexão volta, com a hora certa. Com mais de 24 h sem internet, o tablet e o painel avisam: os comprovantes têm prazo de 48 h.
         </p>
 
         {(recusas ?? []).length > 0 && (

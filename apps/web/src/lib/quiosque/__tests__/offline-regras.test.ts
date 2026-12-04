@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { instanteOffline, podeGuardar, proximaOffline } from "../offline-regras";
+import { avisoOffline, instanteOffline, proximaOffline } from "../offline-regras";
 
 const SERV = Date.UTC(2026, 11, 4, 11, 0, 0); // 08:00 em São Paulo
 
@@ -19,10 +19,15 @@ describe("relógio das batidas sem internet", () => {
   });
 });
 
-describe("limites sem internet (7 dias / 500 batidas)", () => {
-  it("aceita dentro dos limites", () => expect(podeGuardar(10, SERV, SERV + 86_400_000).ok).toBe(true));
-  it("para em 500 batidas", () => expect(podeGuardar(500, SERV, SERV).ok).toBe(false));
-  it("para com 7 dias desde a mais antiga", () => expect(podeGuardar(3, SERV, SERV + 7 * 86_400_000).ok).toBe(false));
+describe("avisos sem internet (nunca bloqueia)", () => {
+  const H = 3_600_000;
+  it("até 24 h: sem aviso", () => expect(avisoOffline(10, SERV, SERV + 23 * H).nivel).toBe("ok"));
+  it("mais de 24 h: comprovantes atrasados", () => expect(avisoOffline(3, SERV, SERV + 25 * H).nivel).toBe("atrasado"));
+  it("7 dias ou 500 batidas: urgente, mas continua guardando", () => {
+    expect(avisoOffline(3, SERV, SERV + 7 * 24 * H).nivel).toBe("urgente");
+    expect(avisoOffline(500, SERV, SERV + H).nivel).toBe("urgente");
+  });
+  it("sem nada guardado e sem data: sem aviso", () => expect(avisoOffline(0, null, SERV).nivel).toBe("ok"));
 });
 
 describe("próxima batida sem servidor", () => {

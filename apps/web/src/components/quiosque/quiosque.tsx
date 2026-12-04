@@ -4,7 +4,7 @@ import { AlertTriangle, CheckCircle2, Clock3, CloudUpload, Hash, KeyRound, List,
 import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { gravarGeral, guardarNaFila, lerFila, lerGeral, removerDaFila, resumoFila, trancarPin } from "@/lib/quiosque/fila-offline";
-import { instanteOffline, podeGuardar, proximaOffline, type BaseRelogio } from "@/lib/quiosque/offline-regras";
+import { avisoOffline, instanteOffline, proximaOffline, type BaseRelogio } from "@/lib/quiosque/offline-regras";
 import { CameraSelfie } from "./camera";
 import { TecladoNumerico } from "./teclado";
 import {
@@ -79,6 +79,8 @@ export function Quiosque() {
   const [ctx, setCtx] = useState<Contexto | null>(null);
   const [offline, setOffline] = useState(false);
   const [pendentes, setPendentes] = useState(0); // batidas guardadas sem internet, aguardando envio
+  const [maisAntiga, setMaisAntiga] = useState<number | null>(null); // hora da batida guardada mais antiga
+  const [ultimaConexao, setUltimaConexao] = useState<number | null>(null); // hora do servidor na última conexão
   const deslocamento = useRef(0); // relógio do servidor - relógio do tablet
   const base = useRef<BaseRelogio | null>(null); // hora do servidor na última conexão (para as batidas offline)
   const sincronizando = useRef(false);
@@ -87,7 +89,9 @@ export function Quiosque() {
 
   const atualizarPendentes = useCallback(async () => {
     try {
-      setPendentes((await resumoFila()).quantidade);
+      const r = await resumoFila();
+      setPendentes(r.quantidade);
+      setMaisAntiga(r.maisAntiga);
     } catch {
       /* IndexedDB indisponível */
     }
@@ -141,6 +145,7 @@ export function Quiosque() {
         const [salvo, b] = await Promise.all([lerGeral<Contexto>("contexto").catch(() => undefined), lerGeral<BaseRelogio>("base").catch(() => undefined)]);
         if (salvo && b) {
           base.current = { ...b, monotonico: null };
+          setUltimaConexao(b.servidor);
           deslocamento.current = b.servidor - b.dispositivo;
           setAgora(Date.now() + deslocamento.current);
           setCtx(salvo);
@@ -154,6 +159,7 @@ export function Quiosque() {
     setOffline(false);
     deslocamento.current = r.dados.agora - Date.now();
     base.current = { servidor: r.dados.agora, monotonico: performance.now(), dispositivo: Date.now() };
+    setUltimaConexao(r.dados.agora);
     setAgora(r.dados.agora);
     setCtx(r.dados);
     setTela((atual) => (atual.t === "carregando" || atual.t === "parear" || (atual.t === "erro" && !ctxRef.current) ? { t: "descanso" } : atual));
@@ -260,13 +266,8 @@ export function Quiosque() {
     setTela({ t: "enviando" });
     try {
       if (!envio.pin || !envio.foto || !ctx?.chaveOffline || !base.current) throw new Error("incompleto");
+      // Nunca bloqueia (Portaria 671): passou de 24 h / 7 dias, só avisa no topo da tela.
       const resumo = await resumoFila();
-      const limite = podeGuardar(resumo.quantidade, resumo.maisAntiga, Date.now() + deslocamento.current);
-      if (!limite.ok) {
-        bip(false);
-        setTela({ t: "erro", mensagem: limite.motivo });
-        return;
-      }
       const id = crypto.randomUUID();
       const { instante, fonte } = instanteOffline(base.current, performance.now(), Date.now(), resumo.ultima);
       await guardarNaFila({
@@ -328,9 +329,6 @@ export function Quiosque() {
     if (!offline) return setTela(ctx.config.permitir_registro_por_nome ? { t: "escolher" } : { t: "pin" });
     // Sem internet: nome da lista + PIN + selfie (o PIN é conferido pelo servidor quando a internet voltar).
     if (!ctx.chaveOffline) return setTela({ t: "erro", mensagem: "Sem internet. Este tablet ainda não pode guardar batidas: conecte à internet uma vez." });
-    const resumo = await resumoFila().catch(() => null);
-    const limite = resumo ? podeGuardar(resumo.quantidade, resumo.maisAntiga, Date.now() + deslocamento.current) : { ok: false as const, motivo: "Não foi possível usar a memória do tablet." };
-    if (!limite.ok) return setTela({ t: "erro", mensagem: limite.motivo });
     setTela({ t: "lista" });
   }
 
@@ -348,6 +346,9 @@ export function Quiosque() {
   }
 
   const fuso = ctx?.filial.fuso ?? "America/Sao_Paulo";
+  // Tempo sem enviar: desde a batida guardada mais antiga ou desde a última conexão (a mais antiga das duas).
+  const desde = offline ? Math.min(maisAntiga ?? Infinity, ultimaConexao ?? Infinity) : maisAntiga;
+  const aviso = offline || pendentes > 0 ? avisoOffline(pendentes, desde === Infinity ? null : desde, agora) : { nivel: "ok" as const, texto: null };
   const hora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: fuso }).format(agora);
   const data = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric", timeZone: fuso }).format(agora);
   const estiloMarca = {
@@ -385,6 +386,15 @@ export function Quiosque() {
             </span>
           )}
         </header>
+      )}
+
+      {aviso.texto && tela.t === "descanso" && (
+        <div
+          role="alert"
+          className={`flex items-center justify-center gap-3 px-4 py-3 text-center text-lg font-semibold sm:text-2xl ${aviso.nivel === "urgente" ? "bg-[#B91C1C] text-white" : "bg-amber-100 text-amber-950"}`}
+        >
+          <AlertTriangle className="size-7 shrink-0" aria-hidden="true" /> {aviso.texto}
+        </div>
       )}
 
       <main className="flex flex-1 flex-col items-center justify-center p-4 sm:p-10">

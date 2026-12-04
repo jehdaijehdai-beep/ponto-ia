@@ -167,7 +167,17 @@ export default async function PaginaPainel() {
     pendencias.push({ icone: PiggyBank, texto: `${pl(bancoVencendo.length, "pessoa", "pessoas")} com horas do banco vencendo em 30 dias: combine a folga`, href: "/painel/banco-horas" });
   if (offlineRecusadas)
     pendencias.push({ icone: ShieldAlert, texto: `${pl(offlineRecusadas, "batida feita sem internet foi recusada", "batidas feitas sem internet foram recusadas")} nos últimos 7 dias`, href: "/painel/tablets#recusadas", grave: true });
-  if (tabletsSemSinal) pendencias.push({ icone: Tablet, texto: `${pl(tabletsSemSinal, "tablet", "tablets")} sem sinal há mais de 10 minutos`, href: opera ? "/painel/tablets" : null, grave: true });
+  // Mais de 24 h sem sinal: as batidas guardadas no tablet e os comprovantes (prazo de 48 h) estão atrasados.
+  const tablets24h = (tablets ?? []).filter((t) => t.ultimo_heartbeat && instante - new Date(t.ultimo_heartbeat).getTime() >= 24 * 3_600_000).length;
+  if (tablets24h)
+    pendencias.push({
+      icone: Tablet,
+      texto: `${pl(tablets24h, "tablet", "tablets")} sem internet há mais de 24 h: as batidas estão guardadas nele e os comprovantes atrasam (prazo de 48 h). Ligue a internet do tablet.`,
+      href: opera ? "/painel/tablets" : null,
+      grave: true,
+    });
+  if (tabletsSemSinal - tablets24h > 0)
+    pendencias.push({ icone: Tablet, texto: `${pl(tabletsSemSinal - tablets24h, "tablet", "tablets")} sem sinal há mais de 10 minutos`, href: opera ? "/painel/tablets" : null, grave: true });
   if (semJornada && opera) pendencias.push({ icone: CalendarClock, texto: `${pl(semJornada, "funcionário sem jornada: não entra", "funcionários sem jornada: não entram")} no cálculo`, href: "/painel/funcionarios" });
 
   const presenca = presencaPorDia(apuracao ?? [], seteDias);
