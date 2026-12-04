@@ -21,6 +21,17 @@ export async function recalcularMes(funcionario: string, mes: string): Promise<{
   return { sucesso: `${data ?? 0} dia(s) recalculado(s).` };
 }
 
+/** Recalcula a empresa toda: dias encerrados dos últimos 2 meses (meses fechados não mudam). Só dono/admin/RH. */
+export async function recalcularEmpresa(): Promise<{ erro?: string; sucesso?: string }> {
+  const { supabase, empresa } = await exigirPerfil(["dono", "admin", "rh"]);
+  const ate = somarDias(diaNoFuso(new Date()), -1);
+  const { data, error } = await supabase.rpc("reapurar_empresa", { p_empresa: empresa.empresa_id, p_de: somarDias(ate, -61), p_ate: ate });
+  if (error) return { erro: error.code === "42501" ? "Você não tem permissão." : "Não foi possível recalcular." };
+  revalidatePath("/painel", "layout");
+  revalidatePath("/meu-ponto", "layout");
+  return { sucesso: `Pronto: ${data ?? 0} dia(s) recalculado(s) nos últimos 2 meses.` };
+}
+
 export type EstadoLancamento = { erro?: string; sucesso?: string };
 
 const esquemaManual = z.object({

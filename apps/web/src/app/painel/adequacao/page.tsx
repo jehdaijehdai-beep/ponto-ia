@@ -110,22 +110,30 @@ export default async function PaginaAdequacao() {
         </ul>
       </section>
 
-      {podeEditarRegras && (
-        <section aria-labelledby="t-regras" className="rounded-xl border border-border bg-card p-5">
-          <h2 id="t-regras" className="mb-1 text-lg font-semibold">
-            Regras da empresa
-          </h2>
-          <p className="mb-4 text-sm text-muted-foreground">Usadas na conferência acima e, em breve, no cálculo das horas. Confira a convenção coletiva da categoria.</p>
-          <FormRegras
-            inicial={{
-              atividade: regras.atividade,
-              norma_coletiva_8h24: regras.norma_coletiva_8h24,
-              regime_compensatorio_cct: regras.regime_compensatorio_cct,
-              destino_saldo: regras.destino_saldo,
-            }}
-          />
-        </section>
-      )}
+      <section id="regras" aria-labelledby="t-regras" className="scroll-mt-4 rounded-xl border border-border bg-card p-5">
+        <h2 id="t-regras" className="mb-1 text-lg font-semibold">
+          Regras de horas da empresa
+        </h2>
+        <p className="mb-4 text-sm text-muted-foreground">
+          Valem para o cálculo de faltas, atrasos, horas extras, banco de horas e fechamento, e para a conferência acima. Ao salvar, os dias dos últimos 2 meses que não foram fechados são recalculados. Confira a convenção coletiva da categoria.
+        </p>
+        <FormRegras
+          podeEditar={podeEditarRegras}
+          inicial={{
+            atividade: regras.atividade,
+            norma_coletiva_8h24: regras.norma_coletiva_8h24,
+            regime_compensatorio_cct: regras.regime_compensatorio_cct,
+            destino_saldo: regras.destino_saldo,
+            prazo_banco: regras.prazo_banco,
+            perc_extra_util: regras.perc_extra_util,
+            perc_extra_repouso: regras.perc_extra_repouso,
+            tolerancia_marcacao_min: regras.tolerancia_marcacao_min,
+            tolerancia_dia_min: regras.tolerancia_dia_min,
+            divisor_convencao: regras.divisor_convencao,
+            inicio_apuracao: regras.inicio_apuracao,
+          }}
+        />
+      </section>
 
       <p className="text-xs text-muted-foreground">
         Conferência baseada na EC 141/2026 e na Portaria MTE 2.041/2026. Não substitui o parecer do contador/jurídico nem a convenção coletiva da categoria.

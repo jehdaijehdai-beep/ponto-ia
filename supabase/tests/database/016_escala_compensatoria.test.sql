@@ -5,6 +5,8 @@ select plan(9);
 create temp table j as select '{"entrada":"08:00","saida_intervalo":"12:00","volta_intervalo":"13:00","saida":"17:00"}'::jsonb as d;
 insert into auth.users (id, email, aud, role) values ('b0000000-0000-0000-0000-000000000001', 'rh@k.local', 'authenticated', 'authenticated');
 insert into public.empresas (id, razao_social, cnpj) values ('b0100000-0000-0000-0000-000000000001', 'Compensa Ltda', '98765432000198');
+-- Apuração vale desde 2020 (os testes usam dias sem batida antes da primeira marcação).
+insert into public.regras_empresa (empresa_id, inicio_apuracao) values ('b0100000-0000-0000-0000-000000000001', '2020-01-01');
 insert into public.filiais (id, empresa_id, nome, fuso) values ('b0200000-0000-0000-0000-000000000001', 'b0100000-0000-0000-0000-000000000001', 'Matriz', 'America/Sao_Paulo');
 insert into public.usuarios_empresas (usuario_id, empresa_id, perfil) values ('b0000000-0000-0000-0000-000000000001', 'b0100000-0000-0000-0000-000000000001', 'rh');
 insert into public.funcionarios (id, empresa_id, filial_id, nome, cpf_cifrado, cpf_hash, cpf_mascarado) values

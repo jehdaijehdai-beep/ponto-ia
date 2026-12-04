@@ -7,7 +7,7 @@ export type RegrasEmpresa = {
   atividade: "comercio" | "outras";
   tolerancia_marcacao_min: number;
   tolerancia_dia_min: number;
-  destino_saldo: "banco" | "pagar" | "misto";
+  destino_saldo: "banco" | "pagar";
   prazo_banco: "mes" | "6m" | "12m";
   perc_extra_util: number;
   perc_extra_repouso: number;
@@ -15,6 +15,8 @@ export type RegrasEmpresa = {
   regime_compensatorio_cct: boolean;
   regra_8h24_stf: boolean;
   divisor_convencao: number | null;
+  /** Primeiro dia apurado (preenchido na primeira batida da empresa). */
+  inicio_apuracao: string | null;
 };
 
 export const REGRAS_PADRAO: RegrasEmpresa = {
@@ -29,6 +31,7 @@ export const REGRAS_PADRAO: RegrasEmpresa = {
   regime_compensatorio_cct: false,
   regra_8h24_stf: false,
   divisor_convencao: null,
+  inicio_apuracao: null,
 };
 
 export async function carregarRegras(supabase: Sessao["supabase"], empresaId: string): Promise<RegrasEmpresa> {

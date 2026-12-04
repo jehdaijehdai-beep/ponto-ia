@@ -13,7 +13,7 @@ export const ADICIONAL_NOTURNO = 20;
 export type Remuneracao = { vigente_desde: string; salario_mensal: number; criado_em?: string };
 export type DiaParaCusto = { data: string; extraMin: number; extraRepousoMin: number; noturnoMin: number };
 export type LancamentoParaCusto = { data: string; minutos: number; tipo: string };
-export type RegrasCusto = { perc_extra_util: number; perc_extra_repouso: number; divisor_convencao: number | null; destino_saldo: "banco" | "pagar" | "misto" };
+export type RegrasCusto = { perc_extra_util: number; perc_extra_repouso: number; divisor_convencao: number | null; destino_saldo: "banco" | "pagar" };
 
 /** Salário vigente na data (o cadastro mais recente com vigência até a data). */
 export function salarioVigente(lista: Remuneracao[], data: string): number | null {

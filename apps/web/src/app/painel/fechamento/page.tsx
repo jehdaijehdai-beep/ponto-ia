@@ -5,6 +5,7 @@ import { BotaoFechar, BotaoGerarNovamente, BotaoReabrir } from "@/components/fec
 import { exigirPerfil, VEEM_RELATORIOS } from "@/lib/auth/dal";
 import { diaNoFuso } from "@/lib/batidas";
 import { nomeCompetencia } from "@/lib/fechamento/pdf";
+import { carregarRegras } from "@/lib/jornada/servidor";
 
 export const metadata: Metadata = { title: "Fechamento do mês" };
 
@@ -31,6 +32,9 @@ export default async function PaginaFechamento() {
     supabase.from("tratamentos_situacao").select("data_inicio").eq("empresa_id", empresa.empresa_id).eq("status", "pendente").gte("data_fim", inicio),
   ]);
   const porMes = new Map(((fechs ?? []) as Fechamento[]).map((f) => [f.competencia.slice(0, 7), f]));
+  // Só os meses desde que a empresa começou a usar o ponto (ou que já têm fechamento): nada de fechar mês vazio.
+  const inicioMes = (await carregarRegras(supabase, empresa.empresa_id)).inicio_apuracao?.slice(0, 7) ?? mesAtual;
+  const visiveis = meses.filter((m) => m >= inicioMes || porMes.has(m));
   // Assinaturas do espelho pelo Meu ponto (só dos meses fechados).
   type Assinatura = { funcionario_id: string; nome: string; decisao: "concordo" | "discordo" | null; comentario: string | null; assinado_em: string | null };
   const assinaturas = new Map<string, Assinatura[]>(
@@ -59,7 +63,7 @@ export default async function PaginaFechamento() {
       </div>
 
       <ul className="flex flex-col gap-3">
-        {meses.map((m) => {
+        {visiveis.map((m) => {
           const nome = nomeCompetencia(m);
           const f = porMes.get(m);
           const doc = f ? docAtual(f.id) : undefined;

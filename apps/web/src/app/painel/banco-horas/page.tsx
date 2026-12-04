@@ -1,7 +1,9 @@
 import { PiggyBank } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BotaoRecalcularEmpresa } from "@/components/banco-horas/botao-recalcular";
 import { exigirPainel } from "@/lib/auth/dal";
+import { diaNoFuso, formatarDia, somarDias } from "@/lib/batidas";
 import { formatarMinutos } from "@/lib/jornada/regras";
 import { carregarRegras, carregarSaldos } from "@/lib/jornada/servidor";
 
@@ -33,9 +35,12 @@ export default async function PaginaBancoHoras() {
   }));
   const credito = linhas.reduce((t, l) => t + Math.max(0, l.s.saldo_total_min), 0);
   const debito = linhas.reduce((t, l) => t + Math.min(0, l.s.saldo_total_min), 0);
+  const ontem = somarDias(diaNoFuso(new Date()), -1);
+  const podeRecalcular = ["dono", "admin", "rh"].includes(empresa.perfil);
 
   return (
     <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3">
         <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-muted text-primary">
           <PiggyBank className="size-6" aria-hidden="true" />
@@ -43,14 +48,23 @@ export default async function PaginaBancoHoras() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Banco de horas</h1>
           <p className="text-muted-foreground">
-            Atualizado toda madrugada. Compensação {ROTULO_PRAZO[regras.prazo_banco]}.
+            Atualizado até ontem ({formatarDia(ontem, { day: "2-digit", month: "2-digit" })}) · compensação {ROTULO_PRAZO[regras.prazo_banco]} ·{" "}
+            <Link href="/painel/adequacao#regras" className="font-medium underline">
+              regras
+            </Link>
           </p>
         </div>
+      </div>
+      {podeRecalcular && <BotaoRecalcularEmpresa />}
       </div>
 
       {regras.destino_saldo === "pagar" && (
         <p className="rounded-xl border border-orange-700/30 bg-orange-50 px-4 py-3 text-orange-900" role="status">
-          Esta empresa está configurada para pagar as horas extras na folha (sem banco de horas). Para mudar, vá em Adequação EC 141 → Regras da empresa.
+          Esta empresa paga as horas extras na folha (sem banco de horas): os saldos abaixo são só do período anterior.{" "}
+          <Link href="/painel/adequacao#regras" className="font-semibold underline">
+            Mudar nas regras
+          </Link>
+          .
         </p>
       )}
 
@@ -104,7 +118,7 @@ export default async function PaginaBancoHoras() {
         </table>
       </div>
       <p className="text-xs text-muted-foreground">
-        Só entram dias encerrados de funcionários com jornada cadastrada. O saldo de antes de 16/12/2026 fica separado, como pede a Portaria MTE 2.041/2026. Confira com o contador antes de pagar ou descontar.
+        Só entram dias encerrados, a partir do início do cálculo da empresa e da admissão de cada um, de funcionários com jornada cadastrada. O saldo de antes de 16/12/2026 fica separado, como pede a Portaria MTE 2.041/2026. Confira com o contador antes de pagar ou descontar.
       </p>
     </div>
   );

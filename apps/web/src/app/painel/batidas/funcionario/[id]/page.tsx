@@ -26,7 +26,8 @@ function minutosLocais(dataHora: string, fuso: string) {
   return Number(p.find((x) => x.type === "hour")!.value) * 60 + Number(p.find((x) => x.type === "minute")!.value);
 }
 
-function CelulaSaldo({ a, feriado, tratamento }: { a: ApuracaoDia | null; feriado?: string; tratamento?: string }) {
+function CelulaSaldo({ a, feriado, tratamento, fora }: { a: ApuracaoDia | null; feriado?: string; tratamento?: string; fora?: string }) {
+  if (fora) return <span className="text-xs text-muted-foreground">{fora}</span>;
   if (!a) return <span className="text-muted-foreground">—</span>;
   if (feriado && a.trabalhadoMin === 0 && a.situacao !== "em_andamento") return <span className="rounded bg-violet-50 px-1.5 py-0.5 font-semibold text-violet-800">feriado</span>;
   if (a.situacao === "em_andamento") return <span className="text-muted-foreground">em curso</span>;
@@ -69,10 +70,10 @@ export default async function PastaFuncionario({
 
   const { data: f } = await supabase
     .from("funcionarios")
-    .select("id, nome, cargo, departamento, filial_id, ativo, filiais(nome, horario_funcionamento)")
+    .select("id, nome, cargo, departamento, filial_id, ativo, data_admissao, filiais(nome, horario_funcionamento)")
     .eq("id", id)
     .eq("empresa_id", empresa.empresa_id)
-    .maybeSingle<{ id: string; nome: string; cargo: string | null; departamento: string | null; filial_id: string; ativo: boolean; filiais: { nome: string; horario_funcionamento: HorarioFuncionamento } | null }>();
+    .maybeSingle<{ id: string; nome: string; cargo: string | null; departamento: string | null; filial_id: string; ativo: boolean; data_admissao: string | null; filiais: { nome: string; horario_funcionamento: HorarioFuncionamento } | null }>();
   if (!f) notFound();
 
   const primeiro = `${mes}-01`;
@@ -115,12 +116,23 @@ export default async function PastaFuncionario({
   // Apuração de cada dia com a jornada vigente, feriados e atestados/abonos aprovados.
   const apuracoes = new Map<string, ApuracaoDia | null>();
   const tratamentosDia = new Map<string, string>();
+  // Dias fora do cálculo (as mesmas regras do banco de horas): antes do início da empresa, antes da admissão ou sem jornada.
+  // Neles as horas trabalhadas aparecem, mas não geram falta, extra nem banco.
+  const foraDoCalculo = new Map<string, string>();
+  let trabalhadoForaMin = 0;
   for (const d of dias) {
     const tr = tratamentoDoDia(tratamentos, d);
     if (tr) tratamentosDia.set(d, tr.rotulo + (tr.diaInteiro ? "" : ` (${formatarMinutos(tr.minutos ?? 0)})`));
     const j = jornadaVigente(jornadas, d);
-    if (!j) {
+    const motivoFora = !regras.inicio_apuracao || d < regras.inicio_apuracao ? "antes do início" : f.data_admissao && d < f.data_admissao ? "antes da admissão" : !j ? "sem jornada" : null;
+    if (motivoFora || !j) {
       apuracoes.set(d, null);
+      const marcs = (porDia.get(d) ?? []).map((b) => ({ tipo: b.tipo, minutos: minutosLocais(b.data_hora, b.fuso) }));
+      if (marcs.length) {
+        const t = apurarDia({ jornadaDia: null, marcacoes: marcs, ehFeriado: false, tratamento: null, momento: d === hoje ? "hoje" : "passado", toleranciaMarcacaoMin: 0, toleranciaDiaMin: 0 }).trabalhadoMin;
+        trabalhadoForaMin += t;
+        foraDoCalculo.set(d, `${formatarMinutos(t)} · ${motivoFora ?? "sem jornada"}`);
+      }
       continue;
     }
     const indice = (new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7; // seg = 0
@@ -245,7 +257,11 @@ export default async function PastaFuncionario({
         </div>
       ) : (
         <section aria-label="Resumo do mês" className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-          <Cartao titulo="Horas trabalhadas" valor={formatarMinutos(totais.trabalhadoMin)} nota={`de ${formatarMinutos(totais.previstoMin)} previstas`} />
+          <Cartao
+            titulo="Horas trabalhadas"
+            valor={formatarMinutos(totais.trabalhadoMin + trabalhadoForaMin)}
+            nota={`de ${formatarMinutos(totais.previstoMin)} previstas${trabalhadoForaMin ? ` · ${formatarMinutos(trabalhadoForaMin)} fora do cálculo` : ""}`}
+          />
           <Cartao
             titulo={regras.destino_saldo === "pagar" ? "Saldo do mês" : "Saldo (banco de horas)"}
             valor={`${totais.saldoMin > 0 ? "+" : ""}${formatarMinutos(totais.saldoMin)}`}
@@ -310,7 +326,7 @@ export default async function PastaFuncionario({
                     </td>
                   ))}
                   <td className="px-1 py-2 text-right align-top whitespace-nowrap sm:px-3">
-                    <CelulaSaldo a={apuracoes.get(d) ?? null} feriado={feriados.get(d)} tratamento={tratamentosDia.get(d)} />
+                    <CelulaSaldo a={apuracoes.get(d) ?? null} feriado={feriados.get(d)} tratamento={tratamentosDia.get(d)} fora={foraDoCalculo.get(d)} />
                     {(apuracoes.get(d)?.alertas.length ?? 0) > 0 && (
                       <AlertTriangle className="ml-1 inline size-3.5 text-orange-700" aria-label="Há alertas neste dia (veja abaixo)" />
                     )}

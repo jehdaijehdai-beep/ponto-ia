@@ -105,9 +105,16 @@ Outros lugares onde a IA ajudaria e justificaria o nome **Ponto.IA**:
 
 Cada etapa segue o mesmo processo: implementar, testar, fazer commit e publicar com a sua autorização.
 
-1. **Etapa 1: correções de cálculo** (E1, E3, E4, E6, E7, E8, E10, E11). É a mais importante, porque garante que os números estão certos.
+1. **Etapa 1: correções de cálculo** (E1, E3, E4, E6, E7, E8, E10, E11). É a mais importante, porque garante que os números estão certos. **Concluída em 04/12/2026** (migration 023):
+   - o cálculo começa na primeira batida da empresa, com data ajustável, e respeita a admissão;
+   - "Misto" removido;
+   - tela de regras completa, e salvar recalcula os últimos 2 meses;
+   - batida atrasada recalcula o dia na hora;
+   - botão "Recalcular todos";
+   - fechamento só lista meses desde o início;
+   - a pasta do funcionário mostra as horas trabalhadas fora do cálculo.
 2. **Etapa 2: tratamento de batidas** (E2). O RH inclui ou desconsidera batidas com motivo, a mudança aparece marcada no espelho, e o funcionário pode pedir a correção pelo Meu ponto.
-3. **Etapa 3: horas sincronizadas** (E5, E9). Tela "Horas do mês", a mesma conta em todas as telas, links cruzados e DSR correto.
+3. **Etapa 3: horas sincronizadas** (E5, E9). Atenção: a pasta do funcionário (Batidas → nome) ainda faz um cálculo próprio, separado do cálculo oficial. Ela vai passar a ler o cálculo oficial (`apuracao_diaria`), igual ao banco, às extras, ao fechamento e ao Meu ponto. Tela "Horas do mês", a mesma conta em todas as telas, links cruzados e DSR correto.
 4. **Etapa 4: redesign profissional** (D1 a D9). Menu lateral, cores neutras, componentes padrão, funcionário em abas, tabelas e celular.
 5. **Etapa 5: Fase 5 e IA.** Central do dia, rankings, indicadores e, se você aprovar, os recursos de IA.
 

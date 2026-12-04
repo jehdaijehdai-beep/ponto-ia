@@ -56,25 +56,43 @@ export async function salvarJornada(dados: unknown): Promise<EstadoJornada> {
   };
 }
 
+const inteiro = (min: number, max: number, msg: string) => z.coerce.number().int(msg).min(min, msg).max(max, msg);
 const esquemaRegras = z.object({
   atividade: z.enum(["comercio", "outras"]),
   norma_coletiva_8h24: z.enum(["sim", "nao"]),
   regime_compensatorio_cct: z.enum(["sim", "nao"]),
-  destino_saldo: z.enum(["banco", "pagar", "misto"]),
+  destino_saldo: z.enum(["banco", "pagar"]),
+  prazo_banco: z.enum(["mes", "6m", "12m"]),
+  perc_extra_util: inteiro(50, 200, "O adicional da hora extra em dia normal vai de 50% a 200%."),
+  perc_extra_repouso: inteiro(100, 300, "O adicional em folga/feriado vai de 100% a 300%."),
+  tolerancia_marcacao_min: inteiro(0, 5, "A tolerância por batida vai de 0 a 5 minutos (CLT art. 58 §1º)."),
+  tolerancia_dia_min: inteiro(0, 10, "A tolerância por dia vai de 0 a 10 minutos (CLT art. 58 §1º)."),
+  divisor_convencao: z.union([z.literal(""), inteiro(100, 220, "O divisor da convenção vai de 100 a 220 (ou deixe em branco).")]),
+  inicio_apuracao: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data de início inválida.")]),
 });
 
 export async function salvarRegras(_anterior: EstadoJornada, formData: FormData): Promise<EstadoJornada> {
   const { supabase, empresa } = await exigirPerfil(PODE_GERENCIAR);
   const v = esquemaRegras.safeParse(Object.fromEntries(formData));
-  if (!v.success) return { erro: "Dados inválidos." };
+  if (!v.success) return { erro: v.error.issues[0]?.message ?? "Confira os campos." };
   const { error } = await supabase.from("regras_empresa").upsert({
     empresa_id: empresa.empresa_id,
     atividade: v.data.atividade,
     norma_coletiva_8h24: v.data.norma_coletiva_8h24 === "sim",
     regime_compensatorio_cct: v.data.regime_compensatorio_cct === "sim",
     destino_saldo: v.data.destino_saldo,
+    prazo_banco: v.data.prazo_banco,
+    perc_extra_util: v.data.perc_extra_util,
+    perc_extra_repouso: v.data.perc_extra_repouso,
+    tolerancia_marcacao_min: v.data.tolerancia_marcacao_min,
+    tolerancia_dia_min: v.data.tolerancia_dia_min,
+    divisor_convencao: v.data.divisor_convencao === "" ? null : v.data.divisor_convencao,
+    // Em branco = mantém o que está (preenchido sozinho na primeira batida).
+    ...(v.data.inicio_apuracao ? { inicio_apuracao: v.data.inicio_apuracao } : {}),
   });
-  if (error) return { erro: "Não foi possível salvar as regras." };
-  revalidatePath("/painel/adequacao");
-  return { sucesso: "Regras da empresa salvas." };
+  if (error) return { erro: error.code === "42501" ? "Só o dono ou um administrador altera as regras." : "Não foi possível salvar as regras." };
+  // Tolerância, destino e início mudam o cálculo: o banco recalcula os dias em aberto; todas as abas atualizam.
+  revalidatePath("/painel", "layout");
+  revalidatePath("/meu-ponto", "layout");
+  return { sucesso: "Regras salvas. Os dias dos últimos 2 meses (não fechados) foram recalculados." };
 }

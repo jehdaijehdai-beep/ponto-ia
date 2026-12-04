@@ -22,6 +22,8 @@ insert into auth.users (id, email, aud, role) values
 insert into public.empresas (id, razao_social, cnpj) values
   ('aa100000-0000-0000-0000-000000000001', 'Completo Ltda', '98765432000198'),
   ('aa100000-0000-0000-0000-000000000002', 'Outra Ltda', '13579246000101');
+-- Apuração vale desde 2020 (os testes usam dias sem batida antes da primeira marcação).
+insert into public.regras_empresa (empresa_id, inicio_apuracao) values ('aa100000-0000-0000-0000-000000000001', '2020-01-01'), ('aa100000-0000-0000-0000-000000000002', '2020-01-01');
 insert into public.filiais (id, empresa_id, nome, fuso) values
   ('aa200000-0000-0000-0000-000000000001', 'aa100000-0000-0000-0000-000000000001', 'Matriz', 'America/Sao_Paulo');
 insert into public.usuarios_empresas (usuario_id, empresa_id, perfil) values
