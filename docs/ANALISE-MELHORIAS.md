@@ -133,7 +133,11 @@ Cada etapa segue o mesmo processo: implementar, testar, fazer commit e publicar 
    - fechamento em lista única, com o status de cada mês marcado na lateral (D7);
    - selo "Sem jornada" em Funcionários e link direto para cadastrar a jornada em Horas do mês (D8);
    - fica para a Etapa 5: a Central do dia na Visão geral (D3), junto com os indicadores.
-5. **Etapa 5: Fase 5 e IA.** Central do dia, rankings, indicadores e, se você aprovar, os recursos de IA.
+5. **Etapa 5: Fase 5 e IA.** Central do dia, rankings, indicadores e, se você aprovar, os recursos de IA. **Concluída em 04/12/2026 (sem IA, por decisão sua):**
+   - Visão geral virou a Central do dia: quem está trabalhando, no intervalo, atrasado (sem bater e quem chegou atrasado), quem não veio, de folga, de atestado ou em feriado, no fuso de cada filial;
+   - "Precisa de atenção": atestados e correções para aprovar, dias com batida faltando, dias com mais de 2h de extra (CLT art. 59), banco de horas vencendo em 30 dias, tablet sem sinal e funcionário sem jornada;
+   - presença dos últimos 7 dias (gráfico com detalhe ao passar o mouse e tabela para leitor de tela);
+   - destaques do mês: mais horas extras, mais atrasos e mais faltas, pelo cálculo oficial.
 
 ## 7. Decisões que dependem de você
 
