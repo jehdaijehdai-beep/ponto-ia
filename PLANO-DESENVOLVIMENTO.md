@@ -499,7 +499,9 @@ Além das tabelas da seção 7 do prompt:
 - [ ] Comparação facial automática que sugere batidas "nome + foto" para revisão; alerta de mesma pessoa em fotos de funcionários diferentes.
 - [x] Offline do quiosque web (04/12/2026, migration 026): app guardado no tablet (service worker só para /quiosque), fila no IndexedDB cifrada com AES-GCM (chave não exportável), identificação por nome + PIN + selfie, PIN trancado com RSA-OAEP (chave privada no Vault, só o servidor abre), hora pelo relógio monotônico a partir da hora do servidor (hora do aparelho guardada à parte), envio idempotente (dispositivo + id_local; e batida igual em até 2 min não duplica), sem bloqueio (Portaria 671; migration 027): avisos no tablet com 24 h e com 7 dias / 500 batidas e no painel com tablet 24 h sem sinal (prazo de 48 h do comprovante), batida atrasada é gravada; PIN sempre exigido no registro pelo nome; recusas (PIN errado, hora inválida) registradas e mostradas em Tablets e na Central do dia, com aviso ao RH. *Falta: app nativo (SQLCipher/Keystore) quando houver o app Flutter.*
 - [ ] QR Code do crachá; múltiplas filiais; geolocalização/IP.
-- [ ] Geradores AFD/AEJ no layout oficial + assinatura ICP-Brasil; Atestado Técnico e Termo de Responsabilidade.
+- [x] Geradores AFD (leiaute 004, tipos 1/7/9, hash SHA-256 do anexo gravado em cada batida) e AEJ (leiaute 002) + tela Fiscalização com registro de quem exportou (04/12/2026).
+- [ ] AFD: registros tipo 2 (empresa) e 5 (funcionário) na mesma sequência de NSR (precisa do CPF de quem faz a alteração).
+- [ ] Assinatura CAdES `.p7s` com certificado ICP-Brasil; nº INPI e CNPJ do desenvolvedor (variáveis REP_*); Atestado Técnico e Termo de Responsabilidade.
 - [ ] **Pentest externo.**
 
 ### Etapa 4 — Comercial e expansão (4–6 semanas)

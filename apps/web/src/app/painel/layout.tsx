@@ -7,7 +7,7 @@ import { exigirPainel, PODE_GERENCIAR, type PerfilUsuario } from "@/lib/auth/dal
 
 const ROTULO_PERFIL = { dono: "Dono", admin: "Administrador", rh: "RH", gestor: "Gestor", contador: "Contador" } as const;
 
-/** Menu agrupado por perfil. O contador só consulta (batidas, horas, fechamento e feriados). */
+/** Menu agrupado por perfil. O contador só consulta (batidas, horas, fechamento, fiscalização e feriados). */
 function menuDo(perfil: PerfilUsuario): GrupoMenu[] {
   const ve = (lista: PerfilUsuario[], item: ItemMenu) => (lista.includes(perfil) ? [item] : []);
   const rh: PerfilUsuario[] = ["dono", "admin", "rh"];
@@ -20,6 +20,7 @@ function menuDo(perfil: PerfilUsuario): GrupoMenu[] {
           { href: "/painel/horas", rotulo: "Horas do mês", icone: "horas" },
           { href: "/painel/banco-horas", rotulo: "Banco de horas", icone: "banco" },
           { href: "/painel/fechamento", rotulo: "Fechamento", icone: "fechamento" },
+          { href: "/painel/fiscalizacao", rotulo: "Fiscalização", icone: "fiscalizacao" },
         ],
       },
       { titulo: "Consulta", itens: [{ href: "/painel/feriados", rotulo: "Feriados", icone: "feriados" }] },
@@ -41,6 +42,7 @@ function menuDo(perfil: PerfilUsuario): GrupoMenu[] {
         { href: "/painel/horas", rotulo: "Horas do mês", icone: "horas" },
         { href: "/painel/banco-horas", rotulo: "Banco de horas", icone: "banco" },
         ...ve(rh, { href: "/painel/fechamento", rotulo: "Fechamento", icone: "fechamento" }),
+        ...ve(rh, { href: "/painel/fiscalizacao", rotulo: "Fiscalização", icone: "fiscalizacao" }),
       ],
     },
     {

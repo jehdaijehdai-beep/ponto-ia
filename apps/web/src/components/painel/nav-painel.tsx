@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Bell, Building2, Calculator, CalendarDays, CalendarRange, Clock, FileCheck2, FileHeart, IdCard, LayoutDashboard, Menu, MessageCircle, Palette, PiggyBank, Scale, Tablet, Users, X,
+  Bell, Building2, Calculator, CalendarDays, CalendarRange, Clock, FileCheck2, FileHeart, IdCard, Landmark, LayoutDashboard, Menu, MessageCircle, Palette, PiggyBank, Scale, Tablet, Users, X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -19,6 +19,7 @@ const ICONES = {
   escala: CalendarRange,
   whatsapp: MessageCircle,
   fechamento: FileCheck2,
+  fiscalizacao: Landmark,
   atestados: FileHeart,
   feriados: CalendarDays,
   adequacao: Scale,
