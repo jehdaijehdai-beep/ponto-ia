@@ -2,12 +2,14 @@ import { ArrowLeft, CalendarClock, FolderOpen, IdCard, KeyRound, MessageCircle, 
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { AcessoPortal } from "@/components/funcionarios/acesso-portal";
 import { FotoCadastro } from "@/components/funcionarios/foto-cadastro";
 import { BotaoNovoPin, FormEditarFuncionario } from "@/components/funcionarios/forms";
 import { FormSalario } from "@/components/funcionarios/form-salario";
 import { FormWhatsapp } from "@/components/funcionarios/form-whatsapp";
 import { FormJornada } from "@/components/jornada/form-jornada";
+import { EsqueletoBloco } from "@/components/ui/esqueleto";
 import { exigirPerfil } from "@/lib/auth/dal";
 import { diaNoFuso } from "@/lib/batidas";
 import { jornadaVigente, ROTULO_TIPO } from "@/lib/jornada/jornada";
@@ -100,7 +102,9 @@ export default async function PaginaFuncionario({ params, searchParams }: { para
         </ul>
       </nav>
 
-      <div className="max-w-3xl">
+      {/* key: ao trocar de aba o cabeçalho aparece na hora e só o conteúdo da aba espera os dados. */}
+      <Suspense key={aba} fallback={<EsqueletoBloco />}>
+        <div className="max-w-3xl">
         {aba === "dados" && <AbaDados supabase={supabase} empresaId={empresa.empresa_id} f={f} />}
         {aba === "jornada" && <AbaJornada supabase={supabase} empresaId={empresa.empresa_id} funcionarioId={f.id} hoje={hoje} />}
         {aba === "salario" && <AbaSalario supabase={supabase} empresaId={empresa.empresa_id} funcionarioId={f.id} hoje={hoje} />}
@@ -113,7 +117,8 @@ export default async function PaginaFuncionario({ params, searchParams }: { para
             <BotaoNovoPin funcionarioId={f.id} nome={f.nome} />
           </section>
         )}
-      </div>
+        </div>
+      </Suspense>
     </div>
   );
 }
