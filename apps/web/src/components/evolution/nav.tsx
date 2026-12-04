@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, LayoutDashboard, Plus } from "lucide-react";
+import { Building2, LayoutDashboard, Layers, Plus, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -8,12 +8,14 @@ const ITENS = [
   { href: "/evolution", rotulo: "Visão geral", Icone: LayoutDashboard },
   { href: "/evolution/clientes", rotulo: "Clientes", Icone: Building2 },
   { href: "/evolution/clientes/novo", rotulo: "Novo cliente", Icone: Plus },
+  { href: "/evolution/planos", rotulo: "Planos", Icone: Layers },
+  { href: "/evolution/configuracoes", rotulo: "Configurações", Icone: Settings },
 ] as const;
 
 export function NavEvolution() {
   const caminho = usePathname();
   const ativo = (href: string) =>
-    href === "/evolution" ? caminho === href : href === "/evolution/clientes" ? caminho.startsWith(href) && !caminho.endsWith("/novo") : caminho === href;
+    href === "/evolution" ? caminho === href : href === "/evolution/clientes" ? caminho.startsWith(href) && !caminho.endsWith("/novo") : caminho.startsWith(href);
   return (
     <nav aria-label="Menu da Evolution" className="order-last w-full sm:order-none sm:w-auto">
       <ul className="flex gap-1 overflow-x-auto">

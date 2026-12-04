@@ -1,7 +1,10 @@
 import { AlertTriangle, MessageCircle } from "lucide-react";
 import type { Metadata } from "next";
-import { Conexao, EnviarTeste, FormConfiguracao, FormOpcoes } from "@/components/whatsapp/painel";
+import { ForaDoPlano } from "@/components/painel/fora-do-plano";
+import { Aviso } from "@/components/ui/aviso";
+import { Conexao, EnviarTeste, FormOpcoes } from "@/components/whatsapp/painel";
 import { exigirPerfil, PODE_GERENCIAR } from "@/lib/auth/dal";
+import { meuPlano } from "@/lib/plano";
 import { mascararNumero } from "@/lib/whatsapp/provedor";
 
 export const metadata: Metadata = { title: "WhatsApp" };
@@ -25,9 +28,21 @@ const ROTULO_TIPO: Record<string, string> = {
 };
 const quando = (iso: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(iso));
 
-/** Configuração do WhatsApp da empresa (UAZAPI), conexão por QR Code, teste e histórico de envios. */
+/**
+ * WhatsApp da empresa: a Evolution cria a instância (servidor e token ficam com ela); aqui o cliente
+ * conecta o número pelo QR Code, faz o teste, escolhe as mensagens automáticas e vê o histórico.
+ */
 export default async function PaginaWhatsApp() {
   const { supabase, empresa } = await exigirPerfil(PODE_GERENCIAR);
+  const plano = await meuPlano(empresa.empresa_id);
+  if (plano && !plano.whatsapp) {
+    return (
+      <div className="flex max-w-3xl flex-col gap-5">
+        <h1 className="text-2xl font-bold tracking-tight">WhatsApp</h1>
+        <ForaDoPlano recurso="O WhatsApp" plano={plano.nome_plano} />
+      </div>
+    );
+  }
   const [{ data: cfg }, { data: msgs }] = await Promise.all([
     supabase.from("whatsapp_config").select("servidor_url, status, numero, cartao_funcionario, lembrete_folga, aviso_folga").eq("empresa_id", empresa.empresa_id).maybeSingle(),
     supabase.from("whatsapp_mensagens").select("id, destino, tipo, status, tentativas, erro, criado_em").eq("empresa_id", empresa.empresa_id).order("id", { ascending: false }).limit(50),
@@ -53,17 +68,17 @@ export default async function PaginaWhatsApp() {
         </p>
       </div>
 
-      <section aria-labelledby="t-config" className="rounded-xl border border-border bg-card p-5">
-        <h2 id="t-config" className="mb-4 text-lg font-semibold">
-          1. Servidor e token da UAZAPI
-        </h2>
-        <FormConfiguracao servidor={cfg?.servidor_url ?? ""} temToken={!!cfg} />
-      </section>
+      {!cfg && (
+        <Aviso tipo="info">
+          O WhatsApp da sua empresa ainda não foi ativado. A equipe da Evolution Automation prepara a conexão; depois é só ler o QR Code com o celular da
+          empresa aqui nesta tela.
+        </Aviso>
+      )}
 
       {cfg && (
         <section aria-labelledby="t-conexao" className="rounded-xl border border-border bg-card p-5">
           <h2 id="t-conexao" className="mb-4 text-lg font-semibold">
-            2. Conexão do número
+            1. Conexão do número
           </h2>
           <Conexao statusInicial={cfg.status} numeroInicial={cfg.numero} />
         </section>
@@ -72,7 +87,7 @@ export default async function PaginaWhatsApp() {
       {cfg?.status === "conectado" && (
         <section aria-labelledby="t-teste" className="rounded-xl border border-border bg-card p-5">
           <h2 id="t-teste" className="mb-4 text-lg font-semibold">
-            3. Mensagem de teste
+            2. Mensagem de teste
           </h2>
           <EnviarTeste />
         </section>
@@ -81,7 +96,7 @@ export default async function PaginaWhatsApp() {
       {cfg && (
         <section aria-labelledby="t-opcoes" className="rounded-xl border border-border bg-card p-5">
           <h2 id="t-opcoes" className="mb-4 text-lg font-semibold">
-            {cfg.status === "conectado" ? "4" : "3"}. Mensagens automáticas
+            {cfg.status === "conectado" ? "3" : "2"}. Mensagens automáticas
           </h2>
           <FormOpcoes cartao={cfg.cartao_funcionario} lembrete={cfg.lembrete_folga} aviso={cfg.aviso_folga} />
         </section>

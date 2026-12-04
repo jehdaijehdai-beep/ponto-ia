@@ -4,8 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { exigirEvolution } from "@/lib/auth/dal";
+import { serverEnv } from "@/lib/env.server";
+import { origemDoSite } from "@/lib/fechamento/servidor";
 import { obterOrigem } from "@/lib/origem";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
+import { criarInstanciaUazapi, servidorPermitido, Uazapi } from "@/lib/whatsapp/provedor";
 
 export type EstadoEvolution = { erro?: string; sucesso?: string };
 
@@ -50,6 +53,7 @@ const esquemaCliente = z.object({
   cnpj: z.string().trim().min(14, "Informe o CNPJ.").max(18),
   slug: z.string().trim().toLowerCase().min(3, "Informe o endereço do login.").max(40),
   dias: z.coerce.number().int().min(0).max(90),
+  plano: z.string().regex(/^[a-z0-9][a-z0-9-]{1,29}$/, "Escolha o plano."),
   donoNome: nomePessoa,
   donoEmail: email,
 });
@@ -62,6 +66,7 @@ export async function criarCliente(_anterior: EstadoEvolution, formData: FormDat
     cnpj: formData.get("cnpj"),
     slug: formData.get("slug"),
     dias: formData.get("dias"),
+    plano: formData.get("plano"),
     donoNome: formData.get("donoNome"),
     donoEmail: formData.get("donoEmail"),
   });
@@ -74,6 +79,7 @@ export async function criarCliente(_anterior: EstadoEvolution, formData: FormDat
     p_cnpj: d.cnpj,
     p_slug: d.slug,
     p_dias_teste: d.dias,
+    p_plano: d.plano,
   });
   if (error || !id) return { erro: mensagemDoBanco(error, "Não foi possível cadastrar o cliente.") };
 
@@ -128,4 +134,119 @@ export async function mudarSituacao(_anterior: EstadoEvolution, formData: FormDa
   if (error) return { erro: mensagemDoBanco(error, "Não foi possível mudar a situação do cliente.") };
   revalidatePath("/evolution", "layout");
   return { sucesso: SUCESSO[acao] };
+}
+
+// -----------------------------------------------------------------------------
+// Etapa C: planos, módulos e WhatsApp centralizado
+// -----------------------------------------------------------------------------
+
+const limite = z.preprocess((v) => (v === "" || v === null ? null : v), z.coerce.number().int().min(1, "Limite mínimo: 1.").max(100000).nullable());
+const simNao = z.preprocess((v) => (v === "sim" ? true : v === "nao" ? false : null), z.boolean().nullable());
+
+const esquemaPlanoCliente = z.object({
+  empresa: z.uuid(),
+  plano: z.string().regex(/^[a-z0-9][a-z0-9-]{1,29}$/, "Plano inválido."),
+  limFuncionarios: limite,
+  limFiliais: limite,
+  limTablets: limite,
+  whatsapp: simNao,
+  aparencia: simNao,
+  motivo: z.string().trim().min(3, "Informe o motivo.").max(300),
+});
+
+/** Plano, limites e módulos de um cliente (campos vazios = vale o do plano). */
+export async function definirPlanoCliente(_anterior: EstadoEvolution, formData: FormData): Promise<EstadoEvolution> {
+  const sessao = await exigirEvolution();
+  const v = esquemaPlanoCliente.safeParse(Object.fromEntries(formData));
+  if (!v.success) return { erro: v.error.issues[0]?.message ?? "Dados inválidos." };
+  const d = v.data;
+  const { error } = await sessao.supabase.rpc("evolution_definir_plano", {
+    p_empresa: d.empresa,
+    p_plano: d.plano,
+    p_limite_funcionarios: d.limFuncionarios,
+    p_limite_filiais: d.limFiliais,
+    p_limite_tablets: d.limTablets,
+    p_whatsapp: d.whatsapp,
+    p_aparencia: d.aparencia,
+    p_motivo: d.motivo,
+  });
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível salvar o plano.") };
+  revalidatePath("/evolution", "layout");
+  return { sucesso: "Plano do cliente salvo." };
+}
+
+const esquemaPlano = z.object({
+  id: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{1,29}$/, "Código: letras minúsculas, números e hífen (2 a 30)."),
+  nome: z.string().trim().min(2, "Informe o nome do plano.").max(60),
+  limFuncionarios: limite,
+  limFiliais: limite,
+  limTablets: limite,
+  whatsapp: z.preprocess((v) => v === "on", z.boolean()),
+  aparencia: z.preprocess((v) => v === "on", z.boolean()),
+  ativo: z.preprocess((v) => v !== "nao", z.boolean()),
+});
+
+/** Cria ou altera um plano do catálogo. */
+export async function salvarPlano(_anterior: EstadoEvolution, formData: FormData): Promise<EstadoEvolution> {
+  const sessao = await exigirEvolution();
+  const v = esquemaPlano.safeParse(Object.fromEntries(formData));
+  if (!v.success) return { erro: v.error.issues[0]?.message ?? "Dados inválidos." };
+  const d = v.data;
+  const { error } = await sessao.supabase.rpc("evolution_salvar_plano", {
+    p_id: d.id,
+    p_nome: d.nome,
+    p_limite_funcionarios: d.limFuncionarios,
+    p_limite_filiais: d.limFiliais,
+    p_limite_tablets: d.limTablets,
+    p_whatsapp: d.whatsapp,
+    p_aparencia: d.aparencia,
+    p_ativo: d.ativo,
+  });
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível salvar o plano.") };
+  revalidatePath("/evolution", "layout");
+  return { sucesso: `Plano “${d.nome}” salvo.` };
+}
+
+const esquemaUazapi = z.object({
+  servidor: z.string().trim().min(10, "Informe o endereço do servidor UAZAPI.").max(200),
+  admintoken: z.string().trim().max(300).optional(),
+});
+
+/** Servidor e token principal da UAZAPI da Evolution (o token vai direto para o Vault). */
+export async function salvarUazapi(_anterior: EstadoEvolution, formData: FormData): Promise<EstadoEvolution> {
+  const sessao = await exigirEvolution();
+  const v = esquemaUazapi.safeParse(Object.fromEntries(formData));
+  if (!v.success) return { erro: v.error.issues[0]?.message ?? "Dados inválidos." };
+  const servidor = v.data.servidor.replace(/\/+$/, "");
+  if (!servidorPermitido(servidor, serverEnv.WHATSAPP_HOSTS_PERMITIDOS)) return { erro: "Use o endereço do servidor UAZAPI (https://<nome>.uazapi.com)." };
+  const { error } = await sessao.supabase.rpc("evolution_salvar_uazapi", { p_servidor: servidor, p_admintoken: v.data.admintoken || null });
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível salvar.") };
+  revalidatePath("/evolution/configuracoes");
+  return { sucesso: "Configuração da UAZAPI salva." };
+}
+
+/** Cria a instância de WhatsApp do cliente na UAZAPI da Evolution e já configura o aviso de entregue/lido. */
+export async function criarInstanciaWhatsapp(_anterior: EstadoEvolution, formData: FormData): Promise<EstadoEvolution> {
+  const sessao = await exigirEvolution();
+  const empresa = z.uuid().safeParse(formData.get("empresa"));
+  if (!empresa.success) return { erro: "Cliente inválido." };
+  const { data: cred } = await sessao.supabase.rpc("evolution_uazapi_credenciais").maybeSingle<{ servidor: string | null; admintoken: string | null }>();
+  if (!cred?.servidor || !cred.admintoken) return { erro: "Configure o servidor e o token principal da UAZAPI em Configurações." };
+  if (!servidorPermitido(cred.servidor, serverEnv.WHATSAPP_HOSTS_PERMITIDOS)) return { erro: "Servidor da UAZAPI não permitido." };
+  let token: string;
+  try {
+    token = await criarInstanciaUazapi(cred.servidor, cred.admintoken, `ponto-${empresa.data.slice(0, 8)}`);
+  } catch (e) {
+    return { erro: (e as Error).message };
+  }
+  const { error } = await sessao.supabase.rpc("evolution_salvar_instancia", { p_empresa: empresa.data, p_token: token });
+  if (error) return { erro: mensagemDoBanco(error, "A instância foi criada, mas não foi possível guardá-la.") };
+  try {
+    const { data: segredo } = await sessao.supabase.rpc("evolution_whatsapp_webhook", { p_empresa: empresa.data });
+    if (segredo) await new Uazapi(cred.servidor, token).configurarWebhook(`${await origemDoSite()}/api/whatsapp/webhook/${segredo}`);
+  } catch {
+    /* sem o webhook só não aparece "entregue/lido"; o envio funciona */
+  }
+  revalidatePath(`/evolution/clientes/${empresa.data}`);
+  return { sucesso: "WhatsApp ativado. O cliente já pode ler o QR Code na tela WhatsApp do painel dele." };
 }

@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { FormAparencia } from "@/components/aparencia/form-aparencia";
 import { Aviso } from "@/components/ui/aviso";
+import { ForaDoPlano } from "@/components/painel/fora-do-plano";
 import { exigirPerfil, PODE_GERENCIAR } from "@/lib/auth/dal";
+import { meuPlano } from "@/lib/plano";
 import { obterBranding } from "@/lib/branding";
 import { obterOrigem } from "@/lib/origem";
 
@@ -9,6 +11,15 @@ export const metadata: Metadata = { title: "Aparência do login" };
 
 export default async function PaginaAparencia() {
   const { empresa } = await exigirPerfil(PODE_GERENCIAR);
+  const plano = await meuPlano(empresa.empresa_id);
+  if (plano && !plano.aparencia) {
+    return (
+      <div className="flex flex-col gap-6">
+        <h1 className="text-2xl font-bold tracking-tight">Aparência do login</h1>
+        <ForaDoPlano recurso="A aparência personalizada do login" plano={plano.nome_plano} />
+      </div>
+    );
+  }
   const branding = empresa.slug ? await obterBranding(empresa.slug) : null;
 
   return (

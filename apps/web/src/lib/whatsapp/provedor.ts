@@ -150,3 +150,24 @@ export async function normalizarQrCode(v: string | null | undefined): Promise<st
   if (/^https?:/i.test(t) || t.length > 2000) return null;
   return QRCode.toDataURL(t, { margin: 1, width: 320 });
 }
+
+/**
+ * Cria uma instância na UAZAPI com o token principal da conta da Evolution (docs v3.0.2: POST /instance/create,
+ * cabeçalho `admintoken`, corpo `{ name, systemName }`). Devolve o token da nova instância.
+ */
+export async function criarInstanciaUazapi(servidor: string, admintoken: string, nome: string, tempoLimiteMs = 15000): Promise<string> {
+  const r = await fetch(`${servidor}/instance/create`, {
+    method: "POST",
+    headers: { admintoken, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ name: nome, systemName: "Ponto.IA" }),
+    signal: AbortSignal.timeout(tempoLimiteMs),
+    cache: "no-store",
+    redirect: "error",
+  });
+  const dados = (await r.json().catch(() => ({}))) as { token?: string; instance?: { token?: string }; error?: string };
+  if (r.status === 401 || r.status === 403) throw new Error("Token principal da UAZAPI recusado. Confira em Configurações.");
+  if (r.status === 429) throw new Error("A conta da UAZAPI chegou ao limite de instâncias.");
+  const token = dados.token ?? dados.instance?.token;
+  if (!r.ok || !token) throw new Error("A UAZAPI não criou a instância. Tente de novo em instantes.");
+  return token;
+}

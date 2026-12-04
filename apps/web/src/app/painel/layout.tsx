@@ -4,6 +4,7 @@ import { sair } from "@/app/login/actions";
 import { LogoPontoIA } from "@/components/marca/logo";
 import { NavPainel, type GrupoMenu, type ItemMenu } from "@/components/painel/nav-painel";
 import { exigirPainel, PODE_GERENCIAR, type PerfilUsuario } from "@/lib/auth/dal";
+import { meuPlano } from "@/lib/plano";
 
 const ROTULO_PERFIL = { dono: "Dono", admin: "Administrador", rh: "RH", gestor: "Gestor", contador: "Contador" } as const;
 
@@ -131,7 +132,10 @@ export default async function LayoutPainel({ children }: { children: React.React
   );
 
   const suspensa = empresa.status === "suspensa";
-  const grupos = suspensa ? menuSuspensa(empresa.perfil) : menuDo(empresa.perfil);
+  const plano = await meuPlano(empresa.empresa_id);
+  // Módulos fora do plano saem do menu (a tela também avisa, se alguém abrir pelo endereço).
+  const foraDoPlano = new Set([...(plano && !plano.whatsapp ? ["/painel/whatsapp"] : []), ...(plano && !plano.aparencia ? ["/painel/aparencia"] : [])]);
+  const grupos = (suspensa ? menuSuspensa(empresa.perfil) : menuDo(empresa.perfil)).map((g) => ({ ...g, itens: g.itens.filter((i) => !foraDoPlano.has(i.href)) }));
   const atalhos = suspensa ? grupos[0].itens : empresa.perfil === "contador" ? ATALHOS_CONTADOR : ATALHOS;
 
   return (

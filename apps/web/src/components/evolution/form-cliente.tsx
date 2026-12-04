@@ -34,7 +34,7 @@ function CampoEvo({ rotulo, ajuda, ...props }: React.InputHTMLAttributes<HTMLInp
   );
 }
 
-export function FormNovoCliente() {
+export function FormNovoCliente({ planos }: { planos: { id: string; nome: string; resumo: string }[] }) {
   const { estado, onSubmit, pendente } = useAcaoFormulario<EstadoEvolution>(criarCliente, {});
   const [slug, setSlug] = useState("");
   const [slugEditado, setSlugEditado] = useState(false);
@@ -67,11 +67,23 @@ export function FormNovoCliente() {
           ajuda={`O dono e a equipe entram em /${slug || "nome-da-empresa"}`}
           autoComplete="off"
         />
-        <div className="flex flex-col gap-1.5 sm:col-span-2">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="plano" className="text-sm font-medium">
+            Plano
+          </label>
+          <select id="plano" name="plano" defaultValue={planos[0]?.id} className={EVO.campo}>
+            {planos.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nome} — {p.resumo}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-col gap-1.5">
           <label htmlFor="dias" className="text-sm font-medium">
             Período de teste
           </label>
-          <select id="dias" name="dias" defaultValue="15" className={`${EVO.campo} sm:max-w-xs`}>
+          <select id="dias" name="dias" defaultValue="15" className={EVO.campo}>
             <option value="0">Sem teste (já liberado)</option>
             <option value="7">7 dias</option>
             <option value="15">15 dias</option>

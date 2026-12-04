@@ -1,32 +1,38 @@
-import { ArrowLeft, History, ShieldCheck, ShieldOff, UserPlus, Users } from "lucide-react";
+import { ArrowLeft, History, Layers, MessageCircle, ShieldCheck, ShieldOff, UserPlus, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AcoesSituacao, FormConvidarDono } from "@/components/evolution/acoes-cliente";
+import { BotaoAtivarWhatsapp, FormPlanoCliente } from "@/components/evolution/planos";
 import { EVO, formatarCnpj, formatarData, formatarQuando, MensagemEvo, SeloSituacao } from "@/components/evolution/ui";
 import { exigirEvolution } from "@/lib/auth/dal";
 import { diaNoFuso } from "@/lib/batidas";
-import { nomeCliente, type ClienteFicha } from "@/lib/evolution/tipos";
+import { resumoPlano } from "@/lib/evolution/planos";
+import { nomeCliente, type ClienteFicha, type PlanoCatalogo } from "@/lib/evolution/tipos";
 
 export const metadata: Metadata = { title: "Cliente" };
 
 const ROTULO_PERFIL: Record<string, string> = { dono: "Dono", admin: "Administrador", rh: "RH", gestor: "Gestor", contador: "Contador" };
-const ROTULO_ACAO: Record<string, string> = { cadastro: "Cadastro", liberar: "Liberado", suspender: "Suspenso", reativar: "Reativado", teste: "Teste alterado" };
+const ROTULO_ACAO: Record<string, string> = { cadastro: "Cadastro", liberar: "Liberado", suspender: "Suspenso", reativar: "Reativado", teste: "Teste alterado", plano: "Plano alterado" };
+const ROTULO_WHATSAPP = { desconectado: "criado, aguardando o cliente ler o QR Code", conectando: "conectando", conectado: "conectado" } as const;
 
 export default async function PaginaCliente({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ criado?: string; convite?: string }> }) {
   const { supabase } = await exigirEvolution();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const sp = await searchParams;
-  const { data } = await supabase.rpc("evolution_cliente", { p_empresa: id });
+  const [{ data }, { data: dadosPlanos }] = await Promise.all([supabase.rpc("evolution_cliente", { p_empresa: id }), supabase.rpc("evolution_planos")]);
   if (!data) notFound();
   const c = data as ClienteFicha;
+  const planos = (dadosPlanos ?? []) as PlanoCatalogo[];
+  const r = c.recursos;
+  const limite = (n: number | null, usado: number) => (n === null ? `${usado} (sem limite)` : `${usado} de ${n}`);
   const temDono = c.usuarios.some((u) => u.perfil === "dono" && u.ativo);
 
   const uso = [
-    { rotulo: "Funcionários ativos", valor: c.uso.funcionarios },
-    { rotulo: "Filiais", valor: c.uso.filiais },
-    { rotulo: "Tablets", valor: c.uso.tablets },
+    { rotulo: "Funcionários ativos", valor: limite(r.limite_funcionarios, c.uso.funcionarios) },
+    { rotulo: "Filiais", valor: limite(r.limite_filiais, c.uso.filiais) },
+    { rotulo: "Tablets", valor: limite(r.limite_tablets, c.uso.tablets) },
     { rotulo: "Batidas em 30 dias", valor: c.uso.batidas_30d },
   ];
 
@@ -72,6 +78,35 @@ export default async function PaginaCliente({ params, searchParams }: { params: 
         Última batida: {c.uso.ultima_batida ? formatarQuando(c.uso.ultima_batida) : "nenhuma ainda"}. A Evolution vê só números; os dados dos funcionários ficam
         com o cliente.
       </p>
+
+      <section aria-labelledby="t-plano" className={`${EVO.cartao} p-5`}>
+        <h2 id="t-plano" className="mb-1 flex items-center gap-2 text-lg font-semibold">
+          <Layers className="size-5 text-[#9aa8a0]" aria-hidden="true" /> Plano e módulos
+        </h2>
+        <p className={`mb-4 text-sm ${EVO.suave}`}>
+          {r.nome_plano}: {resumoPlano(r)}.
+        </p>
+        {c.status !== "cancelada" && <FormPlanoCliente empresa={c.id} recursos={r} planos={planos} />}
+      </section>
+
+      <section aria-labelledby="t-whatsapp" className={`${EVO.cartao} p-5`}>
+        <h2 id="t-whatsapp" className="mb-1 flex items-center gap-2 text-lg font-semibold">
+          <MessageCircle className="size-5 text-[#9aa8a0]" aria-hidden="true" /> WhatsApp
+        </h2>
+        {!r.whatsapp ? (
+          <p className={`text-sm ${EVO.suave}`}>O plano deste cliente não inclui o WhatsApp.</p>
+        ) : c.whatsapp ? (
+          <p className="text-sm">
+            Situação: {ROTULO_WHATSAPP[c.whatsapp.status]}
+            <span className={EVO.suave}> · atualizado {formatarQuando(c.whatsapp.atualizado_em)}</span>
+          </p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <p className={`text-sm ${EVO.suave}`}>Ainda não ativado. Ao ativar, a Evolution cria o WhatsApp do cliente na UAZAPI e ele só precisa ler o QR Code.</p>
+            {c.status !== "cancelada" && <BotaoAtivarWhatsapp empresa={c.id} />}
+          </div>
+        )}
+      </section>
 
       <section aria-labelledby="t-usuarios" className={`${EVO.cartao} min-w-0`}>
         <h2 id="t-usuarios" className="flex items-center gap-2 border-b border-white/10 px-4 py-3 font-semibold">

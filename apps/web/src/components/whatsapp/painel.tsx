@@ -2,32 +2,10 @@
 
 import { Loader2, Plug, QrCode, Send, Unplug } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
-import { conectar, consultarStatus, desconectar, enviarTeste, salvarConfiguracao, salvarOpcoes, type EstadoWhatsApp } from "@/app/painel/whatsapp/actions";
+import { conectar, consultarStatus, desconectar, enviarTeste, salvarOpcoes, type EstadoWhatsApp } from "@/app/painel/whatsapp/actions";
 import { Aviso } from "@/components/ui/aviso";
 import { Botao } from "@/components/ui/botao";
-import { Campo } from "@/components/ui/campo";
 import { useAcaoFormulario } from "@/components/ui/use-acao-formulario";
-
-export function FormConfiguracao({ servidor, temToken }: { servidor: string; temToken: boolean }) {
-  const { estado, onSubmit, pendente } = useAcaoFormulario<EstadoWhatsApp>(salvarConfiguracao, {});
-  return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-      {estado.erro && <Aviso tipo="erro">{estado.erro}</Aviso>}
-      {estado.sucesso && <Aviso tipo="sucesso">{estado.sucesso}</Aviso>}
-      <Campo rotulo="Endereço do servidor UAZAPI" name="servidor" defaultValue={servidor} placeholder="https://minha-empresa.uazapi.com" autoComplete="off" required />
-      <Campo
-        rotulo={temToken ? "Token da instância (deixe em branco para manter o atual)" : "Token da instância"}
-        name="token"
-        type="password"
-        autoComplete="off"
-        ajuda="Fica guardado no cofre do banco de dados e nunca volta para a tela."
-      />
-      <Botao type="submit" carregando={pendente} textoCarregando="Salvando…" className="w-full sm:w-fit">
-        Salvar
-      </Botao>
-    </form>
-  );
-}
 
 export function Conexao({ statusInicial, numeroInicial }: { statusInicial: string; numeroInicial: string | null }) {
   const [estado, setEstado] = useState<EstadoWhatsApp>({ status: statusInicial, numero: numeroInicial });

@@ -71,6 +71,7 @@ export function ListaClientes({ clientes }: { clientes: ClienteLista[] }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold">{nomeCliente(c)}</span>
                     <SeloSituacao status={c.status} testeAte={c.teste_ate} />
+                    <span className="rounded bg-white/5 px-2 py-0.5 text-xs">{c.nome_plano ?? c.plano}</span>
                   </div>
                   <p className={`mt-0.5 truncate text-sm ${EVO.suave}`}>
                     CNPJ {formatarCnpj(c.cnpj)} · {c.uso.funcionarios} funcionário(s) · {c.uso.tablets} tablet(s) · {c.uso.batidas_30d} batida(s) em 30 dias

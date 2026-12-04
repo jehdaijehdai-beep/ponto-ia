@@ -432,6 +432,7 @@ Além das tabelas da seção 7 do prompt:
 - [ ] Alerta de login em dispositivo novo.
 - [x] Tela "Aparência do login": cor (contraste automático), mensagem, logo e fundo (PNG/JPG/WEBP validados pelos bytes, sem SVG), prévia ao vivo. O painel também usa a cor da empresa.
 - [x] Super Admin = painel Evolution (`/evolution`, 2FA obrigatório): cadastrar cliente com convite ao dono, período de teste, liberar, suspender e reativar com motivo e histórico; super admin sem acesso genérico aos dados dos clientes (04/12/2026). Próximas etapas em `docs/PLANO-PAINEL-EVOLUTION.md`.
+- [x] Planos (Essencial, Profissional, Empresarial e outros criados pela Evolution) com limite de funcionários, filiais e tablets; módulos WhatsApp e Aparência por plano ou por cliente; WhatsApp centralizado: a Evolution cria a instância na UAZAPI dela e o cliente só lê o QR Code (04/12/2026).
 - [ ] Painel Evolution em domínio próprio (quando o domínio for comprado).
 - [ ] Documentos: modelo de ameaças, RIPD inicial, rascunho do DPA.
 - **Pronto quando:** dois clientes de teste não conseguem ver dados um do outro (teste automatizado ✅), e todo admin entra com 2FA (✅).

@@ -19,12 +19,40 @@ export type ClienteLista = {
   status: StatusEmpresa;
   teste_ate: string | null;
   plano: string;
+  nome_plano?: string;
   criado_em: string;
   uso: UsoCliente;
   dono: string | null;
 };
 
+/** Plano do catálogo (limite null = sem limite). */
+export type PlanoCatalogo = {
+  id: string;
+  nome: string;
+  limite_funcionarios: number | null;
+  limite_filiais: number | null;
+  limite_tablets: number | null;
+  whatsapp: boolean;
+  aparencia: boolean;
+  ativo: boolean;
+  clientes: number;
+};
+
+/** Plano efetivo do cliente: o do plano com os ajustes da Evolution. */
+export type RecursosCliente = {
+  plano: string;
+  nome_plano: string;
+  limite_funcionarios: number | null;
+  limite_filiais: number | null;
+  limite_tablets: number | null;
+  whatsapp: boolean;
+  aparencia: boolean;
+  ajustes: Partial<{ limite_funcionarios: number; limite_filiais: number; limite_tablets: number; whatsapp: boolean; aparencia: boolean }>;
+};
+
 export type ClienteFicha = Omit<ClienteLista, "dono"> & {
+  recursos: RecursosCliente;
+  whatsapp: { status: "desconectado" | "conectando" | "conectado"; conectado_numero: boolean; atualizado_em: string } | null;
   usuarios: { nome: string; email: string; perfil: string; ativo: boolean; tem_2fa: boolean; ultimo_acesso: string | null }[];
   historico: { acao: string; status: StatusEmpresa; teste_ate: string | null; motivo: string; autor: string | null; criado_em: string }[];
 };
