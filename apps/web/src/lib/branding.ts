@@ -57,7 +57,7 @@ export async function obterBranding(slug: string | null): Promise<Branding | nul
     nome: data.nome_exibicao,
     logoUrl: urlPublica(data.logo_path),
     fundoUrl: urlPublica(data.imagem_fundo_path),
-    corPrimaria: HEX.test(data.cor_primaria) ? data.cor_primaria : "#2563EB",
+    corPrimaria: HEX.test(data.cor_primaria) ? data.cor_primaria : "#0b4d31",
     corTextoPrimaria: HEX.test(data.cor_texto_primaria) ? data.cor_texto_primaria : "#FFFFFF",
     mensagem: data.mensagem_login,
   };

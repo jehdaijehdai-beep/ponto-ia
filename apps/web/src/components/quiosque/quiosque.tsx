@@ -184,7 +184,7 @@ export function Quiosque() {
   const hora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: fuso }).format(agora);
   const data = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric", timeZone: fuso }).format(agora);
   const estiloMarca = {
-    "--marca": ctx?.marca.cor ?? "#2563EB",
+    "--marca": ctx?.marca.cor ?? "#0b4d31",
     "--marca-texto": ctx?.marca.cor_texto ?? "#FFFFFF",
   } as React.CSSProperties;
 

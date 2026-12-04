@@ -2,25 +2,34 @@
 
 /*
  * Ponto.IA — tokens do design system (design-system/ponto-ia/MASTER.md).
- * --marca / --marca-texto podem ser sobrescritos por empresa (login white-label).
+ * Cores da logo: verde-escuro #0b4d31, verde #487f2e, verde-claro #79a72b, lima #afc326, quase preto #030b0e.
+ * --marca / --marca-texto são sobrescritos pela cor da empresa só no login, no tablet e no Meu ponto.
+ * O painel usa sempre a cor do Ponto.IA.
  */
 :root {
-  --marca: #2563eb;
+  --marca: #0b4d31;
   --marca-texto: #ffffff;
 }
 
 @theme inline {
   --color-primary: var(--marca);
   --color-on-primary: var(--marca-texto);
-  --color-secondary: #3b82f6;
-  --color-accent: #ea580c;
-  --color-on-accent: #000000;
-  --color-background: #f8fafc;
-  --color-foreground: #1e293b;
+  --color-secondary: #487f2e;
+  --color-accent: #afc326;
+  --color-on-accent: #030b0e;
+  --color-background: #f5f7f4;
+  --color-foreground: #14201a;
   --color-card: #ffffff;
-  --color-muted: #e9eff8;
-  --color-muted-foreground: #475569;
-  --color-border: #e2e8f0;
+  --color-muted: #ebf0e9;
+  --color-muted-foreground: #4a5650;
+  --color-border: #dfe5dc;
+
+  /* Menu lateral do painel (fundo quase preto da logo) */
+  --color-lateral: #06130e;
+  --color-lateral-hover: #10241b;
+  --color-lateral-texto: #c9d6cd;
+  --color-lateral-ativo: #afc326;
+  --color-lima: #afc326;
   --color-destructive: #dc2626;
   --color-success: #15803d;
   --color-warning: #c2410c;

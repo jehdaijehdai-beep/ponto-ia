@@ -1,102 +1,119 @@
-import { ArrowLeftRight, Clock3, KeyRound, LogOut } from "lucide-react";
+import { ArrowLeftRight, KeyRound, LogOut } from "lucide-react";
 import Link from "next/link";
 import { sair } from "@/app/login/actions";
-import { NavPainel } from "@/components/painel/nav-painel";
-import { exigirPainel, PODE_GERENCIAR } from "@/lib/auth/dal";
-import { obterBranding } from "@/lib/branding";
+import { LogoPontoIA } from "@/components/marca/logo";
+import { NavPainel, type GrupoMenu, type ItemMenu } from "@/components/painel/nav-painel";
+import { exigirPainel, PODE_GERENCIAR, type PerfilUsuario } from "@/lib/auth/dal";
 
 const ROTULO_PERFIL = { dono: "Dono", admin: "Administrador", rh: "RH", gestor: "Gestor", contador: "Contador" } as const;
 
-/** Contador: só consulta (fechamentos, batidas e relatórios). */
-const MENU_CONTADOR = [
-  { href: "/painel", rotulo: "Visão geral", icone: "visao" },
-  { href: "/painel/fechamento", rotulo: "Fechamento", icone: "fechamento" },
+/** Menu agrupado por perfil. O contador só consulta (batidas, horas, fechamento e feriados). */
+function menuDo(perfil: PerfilUsuario): GrupoMenu[] {
+  const ve = (lista: PerfilUsuario[], item: ItemMenu) => (lista.includes(perfil) ? [item] : []);
+  const rh: PerfilUsuario[] = ["dono", "admin", "rh"];
+  if (perfil === "contador") {
+    return [
+      { titulo: "Dia a dia", itens: [{ href: "/painel", rotulo: "Visão geral", icone: "visao" }, { href: "/painel/batidas", rotulo: "Batidas", icone: "batidas" }] },
+      {
+        titulo: "Horas",
+        itens: [
+          { href: "/painel/horas", rotulo: "Horas do mês", icone: "horas" },
+          { href: "/painel/banco-horas", rotulo: "Banco de horas", icone: "banco" },
+          { href: "/painel/fechamento", rotulo: "Fechamento", icone: "fechamento" },
+        ],
+      },
+      { titulo: "Consulta", itens: [{ href: "/painel/feriados", rotulo: "Feriados", icone: "feriados" }] },
+    ];
+  }
+  return [
+    {
+      titulo: "Dia a dia",
+      itens: [
+        { href: "/painel", rotulo: "Visão geral", icone: "visao" },
+        { href: "/painel/batidas", rotulo: "Batidas", icone: "batidas" },
+        { href: "/painel/escala", rotulo: "Escala", icone: "escala" },
+        { href: "/painel/atestados", rotulo: "Atestados e correções", icone: "atestados" },
+      ],
+    },
+    {
+      titulo: "Horas",
+      itens: [
+        { href: "/painel/horas", rotulo: "Horas do mês", icone: "horas" },
+        { href: "/painel/banco-horas", rotulo: "Banco de horas", icone: "banco" },
+        ...ve(rh, { href: "/painel/fechamento", rotulo: "Fechamento", icone: "fechamento" }),
+      ],
+    },
+    {
+      titulo: "Pessoas",
+      itens: [{ href: "/painel/funcionarios", rotulo: "Funcionários", icone: "funcionarios" }, ...ve(PODE_GERENCIAR, { href: "/painel/equipe", rotulo: "Equipe do painel", icone: "equipe" })],
+    },
+    {
+      titulo: "Configurações",
+      itens: [
+        ...ve(PODE_GERENCIAR, { href: "/painel/filiais", rotulo: "Filiais", icone: "filiais" }),
+        { href: "/painel/tablets", rotulo: "Tablets", icone: "tablets" },
+        { href: "/painel/feriados", rotulo: "Feriados", icone: "feriados" },
+        ...ve(rh, { href: "/painel/adequacao", rotulo: "Regras e EC 141", icone: "adequacao" }),
+        { href: "/painel/notificacoes", rotulo: "Notificações", icone: "notificacoes" },
+        ...ve(PODE_GERENCIAR, { href: "/painel/whatsapp", rotulo: "WhatsApp", icone: "whatsapp" }),
+        ...ve(PODE_GERENCIAR, { href: "/painel/aparencia", rotulo: "Aparência da empresa", icone: "aparencia" }),
+      ],
+    },
+  ];
+}
+
+const ATALHOS: ItemMenu[] = [
+  { href: "/painel", rotulo: "Início", icone: "visao" },
   { href: "/painel/batidas", rotulo: "Batidas", icone: "batidas" },
-  { href: "/painel/banco-horas", rotulo: "Banco de horas", icone: "banco" },
-  { href: "/painel/horas", rotulo: "Horas do mês", icone: "horas" },
-  { href: "/painel/feriados", rotulo: "Feriados", icone: "feriados" },
-] as const;
+  { href: "/painel/horas", rotulo: "Horas", icone: "horas" },
+  { href: "/painel/atestados", rotulo: "Atestados", icone: "atestados" },
+];
+const ATALHOS_CONTADOR: ItemMenu[] = [ATALHOS[0], ATALHOS[1], ATALHOS[2], { href: "/painel/fechamento", rotulo: "Fechamento", icone: "fechamento" }];
+
+const itemConta = "flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-sm font-medium text-lateral-texto hover:bg-lateral-hover hover:text-white";
 
 export default async function LayoutPainel({ children }: { children: React.ReactNode }) {
   const { empresa, empresas, email } = await exigirPainel();
-  // O painel também usa a cor da marca da empresa (com contraste garantido pelo banco).
-  const marca = empresa.slug ? await obterBranding(empresa.slug) : null;
-  const estiloMarca = marca
-    ? ({ "--marca": marca.corPrimaria, "--marca-texto": marca.corTextoPrimaria } as React.CSSProperties)
-    : undefined;
+
+  // O painel usa sempre as cores do Ponto.IA; a cor da empresa fica no login, no tablet e no Meu ponto.
+  const marca = (
+    <Link href="/painel" className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-lg" aria-label={`Ponto.IA — ${empresa.nome_exibicao}, visão geral`}>
+      <LogoPontoIA className="size-9 shrink-0" />
+      <span className="min-w-0">
+        <span className="block text-[15px] leading-tight font-bold text-white">
+          Ponto<span className="text-lima">.IA</span>
+        </span>
+        <span className="block truncate text-xs leading-tight text-lateral-texto">{empresa.nome_exibicao}</span>
+      </span>
+    </Link>
+  );
+
+  const conta = (
+    <div className="flex flex-col gap-0.5">
+      <p className="truncate px-3 pb-1.5 text-xs text-lateral-texto/70" title={email}>
+        {ROTULO_PERFIL[empresa.perfil]} · {email}
+      </p>
+      {empresas.length > 1 && (
+        <Link href="/escolher-empresa" className={itemConta}>
+          <ArrowLeftRight className="size-[18px]" aria-hidden="true" /> Trocar empresa
+        </Link>
+      )}
+      <Link href="/painel/sessoes" className={itemConta}>
+        <KeyRound className="size-[18px]" aria-hidden="true" /> Minhas sessões
+      </Link>
+      <form action={sair}>
+        <button type="submit" className={itemConta}>
+          <LogOut className="size-[18px]" aria-hidden="true" /> Sair
+        </button>
+      </form>
+    </div>
+  );
 
   return (
-    <div className="min-h-dvh" style={estiloMarca}>
-      <header className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur print:hidden">
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:gap-4 sm:px-6">
-          <Link href="/painel" className="flex min-h-11 min-w-11 shrink-0 items-center gap-2 rounded font-bold text-foreground" aria-label="Ponto.IA — visão geral">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-on-primary">
-              <Clock3 className="size-5" aria-hidden="true" />
-            </span>
-            <span className="hidden sm:inline">Ponto.IA</span>
-          </Link>
-          <span className="h-6 w-px bg-border" aria-hidden="true" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-foreground">{empresa.nome_exibicao}</p>
-            <p className="truncate text-xs text-muted-foreground">
-              {ROTULO_PERFIL[empresa.perfil]} · {email}
-            </p>
-          </div>
-          <nav aria-label="Conta" className="flex items-center gap-1">
-            {empresas.length > 1 && (
-              <Link
-                href="/escolher-empresa"
-                className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-muted"
-              >
-                <ArrowLeftRight className="size-4" aria-hidden="true" />
-                <span className="hidden md:inline">Trocar empresa</span>
-              </Link>
-            )}
-            <Link
-              href="/painel/sessoes"
-              className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-muted"
-            >
-              <KeyRound className="size-4" aria-hidden="true" />
-              <span className="hidden md:inline">Minhas sessões</span>
-            </Link>
-            <form action={sair}>
-              <button
-                type="submit"
-                className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-muted"
-              >
-                <LogOut className="size-4" aria-hidden="true" />
-                <span className="hidden md:inline">Sair</span>
-              </button>
-            </form>
-          </nav>
-        </div>
-      </header>
-      <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-8">
-        <NavPainel
-          itens={empresa.perfil === "contador" ? MENU_CONTADOR : [
-            { href: "/painel", rotulo: "Visão geral", icone: "visao" },
-            { href: "/painel/batidas", rotulo: "Batidas", icone: "batidas" },
-            { href: "/painel/funcionarios", rotulo: "Funcionários", icone: "funcionarios" },
-            { href: "/painel/tablets", rotulo: "Tablets", icone: "tablets" },
-            { href: "/painel/horas", rotulo: "Horas do mês", icone: "horas" },
-            { href: "/painel/banco-horas", rotulo: "Banco de horas", icone: "banco" },
-            ...(["dono", "admin", "rh"].includes(empresa.perfil) ? ([{ href: "/painel/fechamento", rotulo: "Fechamento", icone: "fechamento" }] as const) : []),
-            { href: "/painel/escala", rotulo: "Escala", icone: "escala" },
-            { href: "/painel/atestados", rotulo: "Atestados", icone: "atestados" },
-            { href: "/painel/feriados", rotulo: "Feriados", icone: "feriados" },
-            ...(["dono", "admin", "rh"].includes(empresa.perfil) ? ([{ href: "/painel/adequacao", rotulo: "Adequação EC 141", icone: "adequacao" }] as const) : []),
-            { href: "/painel/notificacoes", rotulo: "Notificações", icone: "notificacoes" },
-            ...(PODE_GERENCIAR.includes(empresa.perfil)
-              ? ([
-                  { href: "/painel/filiais", rotulo: "Filiais", icone: "filiais" },
-                  { href: "/painel/equipe", rotulo: "Equipe", icone: "equipe" },
-                  { href: "/painel/whatsapp", rotulo: "WhatsApp", icone: "whatsapp" },
-                  { href: "/painel/aparencia", rotulo: "Aparência do login", icone: "aparencia" },
-                ] as const)
-              : []),
-          ]}
-        />
-        {children}
+    <div className="min-h-dvh">
+      <NavPainel grupos={menuDo(empresa.perfil)} atalhos={empresa.perfil === "contador" ? ATALHOS_CONTADOR : ATALHOS} marca={marca} conta={conta} />
+      <div className="lg:pl-64">
+        <main className="mx-auto max-w-7xl px-4 pt-5 pb-24 sm:px-6 sm:pt-8 lg:px-8 lg:pb-10 print:p-0">{children}</main>
       </div>
     </div>
   );

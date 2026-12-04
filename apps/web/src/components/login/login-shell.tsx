@@ -1,4 +1,5 @@
 import { Clock3, ShieldCheck } from "lucide-react";
+import { LogoPontoIA } from "@/components/marca/logo";
 import type { Branding } from "@/lib/branding";
 
 type Props = {
@@ -75,6 +76,15 @@ function Logo({ branding, grande }: { branding: Branding | null; grande?: boolea
         alt={branding.nome}
         className={grande ? "h-14 w-auto max-w-[240px] object-contain" : "h-10 w-auto max-w-[180px] object-contain"}
       />
+    );
+  }
+  if (!branding) {
+    // Login do próprio Ponto.IA (sem empresa no endereço): a marca do Ponto.IA.
+    return (
+      <div className="flex items-center gap-3">
+        <LogoPontoIA className={grande ? "size-12" : "size-10"} />
+        <span className={`font-bold tracking-tight ${grande ? "text-2xl" : "text-xl text-foreground"}`}>Ponto.IA</span>
+      </div>
     );
   }
   return (
