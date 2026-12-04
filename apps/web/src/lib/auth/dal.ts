@@ -21,8 +21,12 @@ export type EmpresaDoUsuario = {
   slug: string | null;
   perfil: PerfilUsuario;
   exige_2fa: boolean;
-  /** "suspensa": a Evolution suspendeu a conta (só aviso, fechamentos e arquivos da fiscalização). */
-  status: "ativa" | "suspensa";
+  /**
+   * "suspensa": a Evolution suspendeu a conta; "cancelada": contrato encerrado, só consulta até `consulta_ate`.
+   * Nos dois casos ficam só o aviso, os fechamentos e os arquivos da fiscalização.
+   */
+  status: "ativa" | "suspensa" | "cancelada";
+  consulta_ate: string | null;
 };
 
 export const obterSessao = cache(async () => {
@@ -104,7 +108,7 @@ export async function exigirPainel(opcoes: OpcoesPainel = {}) {
 
   if (empresa.exige_2fa && sessao.aal !== "aal2") redirect("/login/2fa");
 
-  if (empresa.status === "suspensa" && !opcoes.permitirSuspensa) redirect("/painel/conta-suspensa");
+  if (empresa.status !== "ativa" && !opcoes.permitirSuspensa) redirect("/painel/conta-suspensa");
 
   return { ...sessao, empresa, empresas };
 }

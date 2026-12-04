@@ -101,7 +101,7 @@ depender do plano: WhatsApp, Aparência e os limites de funcionários, filiais e
 | **A — Base** (feita) | Marca Evolution (logo e cores), entrada `/evolution` com 2FA, Visão geral com números, lista de clientes, novo cliente com convite ao dono | Cadastro um cliente pelo painel e o dono recebe o convite e entra |
 | **B — Liberar e suspender** (feita) | Ficha do cliente, liberar, suspender e reativar com motivo, aviso de conta suspensa no painel do cliente, período de teste com data de fim | Suspendo um cliente de teste: o tablet para, o painel avisa, e o AFD continua baixando |
 | **C — Planos e módulos** (feita) | Planos, limites, módulos ligados e desligados; WhatsApp centralizado (o cliente só lê o QR Code) | Um cliente sem o módulo WhatsApp não vê o menu; no limite de funcionários o cadastro avisa |
-| **D — Cancelar e excluir** | Cancelamento com 90 dias de consulta, retenção de 5 anos, exclusão só de teste sem batidas | Testes automáticos provam que empresa com batida não é apagada |
+| **D — Cancelar e excluir** (feita) | Cancelamento com 90 dias de consulta, retenção de 5 anos, exclusão só de teste sem batidas | Testes automáticos provam que empresa com batida não é apagada |
 | **E — Suporte e equipe** | Acesso assistido com tempo, equipe Evolution com perfis, auditoria da equipe, configurações da plataforma | O suporte entra só com autorização e tudo aparece na auditoria do cliente |
 | Depois | Cobrança automática (boleto/Pix/cartão), notas fiscais | — |
 

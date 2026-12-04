@@ -1,8 +1,8 @@
-import { ArrowLeft, History, Layers, MessageCircle, ShieldCheck, ShieldOff, UserPlus, Users } from "lucide-react";
+import { Archive, ArrowLeft, History, Layers, MessageCircle, ShieldCheck, ShieldOff, UserPlus, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AcoesSituacao, FormConvidarDono } from "@/components/evolution/acoes-cliente";
+import { AcoesSituacao, FormConvidarDono, FormExcluirCliente } from "@/components/evolution/acoes-cliente";
 import { BotaoAtivarWhatsapp, FormPlanoCliente } from "@/components/evolution/planos";
 import { EVO, formatarCnpj, formatarData, formatarQuando, MensagemEvo, SeloSituacao } from "@/components/evolution/ui";
 import { exigirEvolution } from "@/lib/auth/dal";
@@ -13,7 +13,7 @@ import { nomeCliente, type ClienteFicha, type PlanoCatalogo } from "@/lib/evolut
 export const metadata: Metadata = { title: "Cliente" };
 
 const ROTULO_PERFIL: Record<string, string> = { dono: "Dono", admin: "Administrador", rh: "RH", gestor: "Gestor", contador: "Contador" };
-const ROTULO_ACAO: Record<string, string> = { cadastro: "Cadastro", liberar: "Liberado", suspender: "Suspenso", reativar: "Reativado", teste: "Teste alterado", plano: "Plano alterado" };
+const ROTULO_ACAO: Record<string, string> = { cadastro: "Cadastro", liberar: "Liberado", suspender: "Suspenso", reativar: "Reativado", teste: "Teste alterado", plano: "Plano alterado", cancelar: "Cancelado" };
 const ROTULO_WHATSAPP = { desconectado: "criado, aguardando o cliente ler o QR Code", conectando: "conectando", conectado: "conectado" } as const;
 
 export default async function PaginaCliente({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ criado?: string; convite?: string }> }) {
@@ -63,6 +63,15 @@ export default async function PaginaCliente({ params, searchParams }: { params: 
         <h2 id="t-situacao" className="mb-3 text-lg font-semibold">
           Situação
         </h2>
+        {c.status === "cancelada" && c.consulta_ate && (
+          <p className={`mb-3 text-sm ${EVO.suave}`}>
+            Cancelado em {formatarData(c.cancelada_em!.slice(0, 10))}.{" "}
+            {c.consulta_ate >= diaNoFuso(new Date())
+              ? `O cliente consulta os arquivos até ${formatarData(c.consulta_ate)}.`
+              : `A consulta do cliente terminou em ${formatarData(c.consulta_ate)}.`}{" "}
+            Dados guardados até {formatarData(c.guardar_ate!)}.
+          </p>
+        )}
         <AcoesSituacao empresa={c.id} status={c.status} testeAte={c.teste_ate} hoje={diaNoFuso(new Date())} />
       </section>
 
@@ -138,6 +147,20 @@ export default async function PaginaCliente({ params, searchParams }: { params: 
               <UserPlus className="size-4 text-[#9aa8a0]" aria-hidden="true" /> {temDono ? "Convidar outro dono" : "Convidar o dono"}
             </h3>
             <FormConvidarDono empresa={c.id} />
+          </div>
+        )}
+      </section>
+
+      <section aria-labelledby="t-excluir" className={`${EVO.cartao} p-5`}>
+        <h2 id="t-excluir" className="mb-1 flex items-center gap-2 text-lg font-semibold">
+          <Archive className="size-5 text-[#9aa8a0]" aria-hidden="true" /> Excluir de vez
+        </h2>
+        {c.exclusao ? (
+          <p className={`text-sm ${EVO.suave}`}>Não pode ser excluído. {c.exclusao} Para encerrar, use “Cancelar contrato” em Situação.</p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <p className={`text-sm ${EVO.suave}`}>Conta de teste sem nenhuma batida: pode ser apagada por completo.</p>
+            <FormExcluirCliente empresa={c.id} />
           </div>
         )}
       </section>

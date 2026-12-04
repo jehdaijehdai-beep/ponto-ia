@@ -11,6 +11,7 @@ const FILTROS = [
   { id: "liberados", rotulo: "Liberados" },
   { id: "teste", rotulo: "Em teste" },
   { id: "suspensos", rotulo: "Suspensos" },
+  { id: "cancelados", rotulo: "Cancelados" },
 ] as const;
 type Filtro = (typeof FILTROS)[number]["id"];
 
@@ -18,7 +19,8 @@ const passa = (c: ClienteLista, f: Filtro) =>
   f === "todos" ||
   (f === "liberados" && c.status === "ativa" && !c.teste_ate) ||
   (f === "teste" && c.status === "ativa" && !!c.teste_ate) ||
-  (f === "suspensos" && c.status === "suspensa");
+  (f === "suspensos" && c.status === "suspensa") ||
+  (f === "cancelados" && c.status === "cancelada");
 
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 

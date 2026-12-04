@@ -102,7 +102,7 @@ export async function convidarDono(_anterior: EstadoEvolution, formData: FormDat
 
 const esquemaSituacao = z.object({
   empresa: z.uuid(),
-  acao: z.enum(["liberar", "suspender", "reativar", "teste"]),
+  acao: z.enum(["liberar", "suspender", "reativar", "teste", "cancelar"]),
   motivo: z.string().trim().min(3, "Informe o motivo.").max(300),
   testeAte: z.union([z.literal(""), z.iso.date()]).optional(),
 });
@@ -112,6 +112,7 @@ const SUCESSO: Record<z.infer<typeof esquemaSituacao>["acao"], string> = {
   suspender: "Cliente suspenso. Os tablets param e o painel mostra o aviso.",
   reativar: "Cliente reativado.",
   teste: "Fim do teste alterado.",
+  cancelar: "Cliente cancelado. O painel dele fica só para consulta por 90 dias.",
 };
 
 export async function mudarSituacao(_anterior: EstadoEvolution, formData: FormData): Promise<EstadoEvolution> {
@@ -249,4 +250,50 @@ export async function criarInstanciaWhatsapp(_anterior: EstadoEvolution, formDat
   }
   revalidatePath(`/evolution/clientes/${empresa.data}`);
   return { sucesso: "WhatsApp ativado. O cliente já pode ler o QR Code na tela WhatsApp do painel dele." };
+}
+
+// -----------------------------------------------------------------------------
+// Etapa D: excluir de vez (só conta de teste sem batida)
+// -----------------------------------------------------------------------------
+
+const BUCKETS_DA_EMPRESA = ["branding", "fotos-cadastro", "selfies", "anexos-tratamentos", "fechamentos"] as const;
+
+/** Remove os arquivos de uma pasta do Storage (com subpastas). */
+async function apagarPasta(admin: ReturnType<typeof criarClienteAdmin>, bucket: string, pasta: string, nivel = 0): Promise<void> {
+  if (nivel > 4) return;
+  const { data } = await admin.storage.from(bucket).list(pasta, { limit: 1000 });
+  if (!data?.length) return;
+  const arquivos = data.filter((i) => i.id).map((i) => `${pasta}/${i.name}`);
+  for (const sub of data.filter((i) => !i.id)) await apagarPasta(admin, bucket, `${pasta}/${sub.name}`, nivel + 1);
+  if (arquivos.length) await admin.storage.from(bucket).remove(arquivos);
+}
+
+const esquemaExcluir = z.object({
+  empresa: z.uuid(),
+  cnpj: z.string().trim().min(14, "Digite o CNPJ do cliente para confirmar.").max(18),
+  motivo: z.string().trim().min(3, "Informe o motivo.").max(300),
+});
+
+/** Exclui de vez uma conta de teste sem batidas (o banco confere todas as regras). */
+export async function excluirCliente(_anterior: EstadoEvolution, formData: FormData): Promise<EstadoEvolution> {
+  const sessao = await exigirEvolution();
+  const v = esquemaExcluir.safeParse(Object.fromEntries(formData));
+  if (!v.success) return { erro: v.error.issues[0]?.message ?? "Dados inválidos." };
+  const { data, error } = await sessao.supabase.rpc("evolution_excluir_cliente", { p_empresa: v.data.empresa, p_cnpj: v.data.cnpj, p_motivo: v.data.motivo });
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível excluir o cliente.") };
+
+  // Arquivos e logins que ficaram sem empresa: só com a chave secreta (o usuário não pode apagar contas de outros).
+  const admin = criarClienteAdmin();
+  for (const bucket of BUCKETS_DA_EMPRESA) {
+    try {
+      await apagarPasta(admin, bucket, v.data.empresa);
+    } catch {
+      /* arquivo que sobrar não tem mais dono nem acesso: a pasta é da empresa apagada */
+    }
+  }
+  const orfaos = ((data as { usuarios_sem_empresa?: string[] } | null)?.usuarios_sem_empresa ?? []).filter((id) => z.uuid().safeParse(id).success);
+  for (const id of orfaos) await admin.auth.admin.deleteUser(id);
+
+  revalidatePath("/evolution", "layout");
+  redirect("/evolution/clientes?excluido=1");
 }

@@ -66,11 +66,11 @@ function menuDo(perfil: PerfilUsuario): GrupoMenu[] {
 }
 
 /** Conta suspensa pela Evolution: só o aviso, os fechamentos e os arquivos da fiscalização. */
-function menuSuspensa(perfil: PerfilUsuario): GrupoMenu[] {
+function menuSuspensa(perfil: PerfilUsuario, cancelada: boolean): GrupoMenu[] {
   const docs: PerfilUsuario[] = ["dono", "admin", "rh", "contador"];
   return [
     {
-      titulo: "Conta suspensa",
+      titulo: cancelada ? "Conta cancelada" : "Conta suspensa",
       itens: [
         { href: "/painel/conta-suspensa", rotulo: "Situação da conta", icone: "visao" },
         ...(docs.includes(perfil)
@@ -131,11 +131,11 @@ export default async function LayoutPainel({ children }: { children: React.React
     </div>
   );
 
-  const suspensa = empresa.status === "suspensa";
+  const suspensa = empresa.status !== "ativa";
   const plano = await meuPlano(empresa.empresa_id);
   // Módulos fora do plano saem do menu (a tela também avisa, se alguém abrir pelo endereço).
   const foraDoPlano = new Set([...(plano && !plano.whatsapp ? ["/painel/whatsapp"] : []), ...(plano && !plano.aparencia ? ["/painel/aparencia"] : [])]);
-  const grupos = (suspensa ? menuSuspensa(empresa.perfil) : menuDo(empresa.perfil)).map((g) => ({ ...g, itens: g.itens.filter((i) => !foraDoPlano.has(i.href)) }));
+  const grupos = (suspensa ? menuSuspensa(empresa.perfil, empresa.status === "cancelada") : menuDo(empresa.perfil)).map((g) => ({ ...g, itens: g.itens.filter((i) => !foraDoPlano.has(i.href)) }));
   const atalhos = suspensa ? grupos[0].itens : empresa.perfil === "contador" ? ATALHOS_CONTADOR : ATALHOS;
 
   return (

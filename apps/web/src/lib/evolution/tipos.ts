@@ -18,6 +18,7 @@ export type ClienteLista = {
   slug: string | null;
   status: StatusEmpresa;
   teste_ate: string | null;
+  consulta_ate?: string | null;
   plano: string;
   nome_plano?: string;
   criado_em: string;
@@ -52,6 +53,10 @@ export type RecursosCliente = {
 
 export type ClienteFicha = Omit<ClienteLista, "dono"> & {
   recursos: RecursosCliente;
+  cancelada_em: string | null;
+  guardar_ate: string | null;
+  /** Por que não pode ser excluído (null = pode). */
+  exclusao: string | null;
   whatsapp: { status: "desconectado" | "conectando" | "conectado"; conectado_numero: boolean; atualizado_em: string } | null;
   usuarios: { nome: string; email: string; perfil: string; ativo: boolean; tem_2fa: boolean; ultimo_acesso: string | null }[];
   historico: { acao: string; status: StatusEmpresa; teste_ate: string | null; motivo: string; autor: string | null; criado_em: string }[];

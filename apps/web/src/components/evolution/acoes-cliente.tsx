@@ -1,27 +1,32 @@
 "use client";
 
-import { CalendarClock, CircleCheck, CirclePause, CirclePlay, Loader2, Send } from "lucide-react";
+import { CalendarClock, CircleCheck, CirclePause, CirclePlay, CircleX, Loader2, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { convidarDono, mudarSituacao, type EstadoEvolution } from "@/app/evolution/actions";
+import { convidarDono, excluirCliente, mudarSituacao, type EstadoEvolution } from "@/app/evolution/actions";
 import { EVO, MensagemEvo, type StatusEmpresa } from "@/components/evolution/ui";
 import { useAcaoFormulario } from "@/components/ui/use-acao-formulario";
 
-type Acao = "liberar" | "suspender" | "reativar" | "teste";
+type Acao = "liberar" | "suspender" | "reativar" | "teste" | "cancelar";
 
 const CONFIG: Record<Acao, { rotulo: string; Icone: typeof CircleCheck; classe: string; confirmar: string; exemplo: string }> = {
   liberar: { rotulo: "Liberar cliente", Icone: CircleCheck, classe: EVO.botao, confirmar: "Confirmar liberação", exemplo: "Ex.: contrato assinado em 04/12" },
   suspender: { rotulo: "Suspender", Icone: CirclePause, classe: EVO.botaoPerigo, confirmar: "Confirmar suspensão", exemplo: "Ex.: mensalidade de novembro em atraso" },
   reativar: { rotulo: "Reativar", Icone: CirclePlay, classe: EVO.botao, confirmar: "Confirmar reativação", exemplo: "Ex.: pagamento recebido" },
   teste: { rotulo: "Mudar fim do teste", Icone: CalendarClock, classe: EVO.botaoSecundario, confirmar: "Salvar nova data", exemplo: "Ex.: pediu mais uma semana para testar" },
+  cancelar: { rotulo: "Cancelar contrato", Icone: CircleX, classe: EVO.botaoPerigo, confirmar: "Confirmar cancelamento", exemplo: "Ex.: encerrou o contrato em 04/12" },
 };
 
 export function AcoesSituacao({ empresa, status, testeAte, hoje }: { empresa: string; status: StatusEmpresa; testeAte: string | null; hoje: string }) {
   const { estado, onSubmit, pendente } = useAcaoFormulario<EstadoEvolution>(mudarSituacao, {});
   const [acao, setAcao] = useState<Acao | null>(null);
-  if (status === "cancelada") return <p className={EVO.suave}>Cliente cancelado.</p>;
-
   const disponiveis: Acao[] =
-    status === "suspensa" ? ["reativar"] : testeAte ? ["liberar", "teste", "suspender"] : ["suspender"];
+    status === "cancelada"
+      ? ["reativar"]
+      : status === "suspensa"
+        ? ["reativar", "cancelar"]
+        : testeAte
+          ? ["liberar", "teste", "suspender", "cancelar"]
+          : ["suspender", "cancelar"];
   const limite = new Date(Date.parse(`${hoje}T12:00:00Z`) + 90 * 86_400_000).toISOString().slice(0, 10);
 
   return (
@@ -51,6 +56,12 @@ export function AcoesSituacao({ empresa, status, testeAte, hoje }: { empresa: st
           {acao === "suspender" && (
             <p className="text-sm text-red-200">Os tablets param de registrar o ponto e o painel do cliente mostra o aviso de conta suspensa. Fechamentos e arquivos da fiscalização continuam liberados.</p>
           )}
+          {acao === "cancelar" && (
+            <p className="text-sm text-red-200">
+              Os tablets param na hora. O painel do cliente fica só para consulta (fechamentos e arquivos da fiscalização) por 90 dias e depois fecha. Os
+              dados ficam guardados por 5 anos, como a lei pede. Dá para reativar enquanto os dados existirem.
+            </p>
+          )}
           {acao === "teste" && (
             <label className="flex flex-col gap-1.5 text-sm font-medium">
               Novo fim do teste
@@ -62,12 +73,12 @@ export function AcoesSituacao({ empresa, status, testeAte, hoje }: { empresa: st
             <input name="motivo" required minLength={3} maxLength={300} placeholder={CONFIG[acao].exemplo} className={EVO.campo} autoComplete="off" />
           </label>
           <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={pendente} className={acao === "suspender" ? EVO.botaoPerigo : EVO.botao}>
+            <button type="submit" disabled={pendente} className={acao === "suspender" || acao === "cancelar" ? EVO.botaoPerigo : EVO.botao}>
               {pendente && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
               {CONFIG[acao].confirmar}
             </button>
             <button type="button" onClick={() => setAcao(null)} className={EVO.botaoSecundario}>
-              Cancelar
+              Voltar
             </button>
           </div>
         </form>
@@ -97,6 +108,44 @@ export function FormConvidarDono({ empresa }: { empresa: string }) {
         <button type="submit" disabled={pendente} className={EVO.botao}>
           {pendente ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Send className="size-4" aria-hidden="true" />}
           Enviar convite
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Excluir de vez: só conta de teste sem batidas. Pede o CNPJ para confirmar. */
+export function FormExcluirCliente({ empresa }: { empresa: string }) {
+  const { estado, onSubmit, pendente } = useAcaoFormulario<EstadoEvolution>(excluirCliente, {});
+  const [aberto, setAberto] = useState(false);
+  if (!aberto)
+    return (
+      <div>
+        <button type="button" onClick={() => setAberto(true)} className={EVO.botaoPerigo}>
+          <Trash2 className="size-4" aria-hidden="true" /> Excluir de vez
+        </button>
+      </div>
+    );
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-3 rounded-lg border border-red-400/30 bg-[#0b0d10] p-4">
+      {estado.erro && <MensagemEvo tipo="erro">{estado.erro}</MensagemEvo>}
+      <input type="hidden" name="empresa" value={empresa} />
+      <p className="text-sm text-red-200">Apaga a empresa, os funcionários, os usuários e os arquivos. Não tem como desfazer.</p>
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        Digite o CNPJ do cliente para confirmar
+        <input name="cnpj" required inputMode="numeric" maxLength={18} placeholder="00.000.000/0000-00" className={`${EVO.campo} max-w-xs`} autoComplete="off" />
+      </label>
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        Motivo (fica registrado)
+        <input name="motivo" required minLength={3} maxLength={300} placeholder="Ex.: teste de demonstração, não vai contratar" className={EVO.campo} autoComplete="off" />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={pendente} className={EVO.botaoPerigo}>
+          {pendente ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Trash2 className="size-4" aria-hidden="true" />}
+          Excluir definitivamente
+        </button>
+        <button type="button" onClick={() => setAberto(false)} className={EVO.botaoSecundario}>
+          Voltar
         </button>
       </div>
     </form>
