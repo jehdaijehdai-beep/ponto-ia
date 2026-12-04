@@ -128,6 +128,7 @@ export default async function PaginaAdequacao() {
             perc_extra_util: regras.perc_extra_util,
             perc_extra_repouso: regras.perc_extra_repouso,
             tolerancia_marcacao_min: regras.tolerancia_marcacao_min,
+            calculo_dsr: regras.calculo_dsr,
             tolerancia_dia_min: regras.tolerancia_dia_min,
             divisor_convencao: regras.divisor_convencao,
             inicio_apuracao: regras.inicio_apuracao,

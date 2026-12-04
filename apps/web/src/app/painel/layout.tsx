@@ -13,7 +13,7 @@ const MENU_CONTADOR = [
   { href: "/painel/fechamento", rotulo: "Fechamento", icone: "fechamento" },
   { href: "/painel/batidas", rotulo: "Batidas", icone: "batidas" },
   { href: "/painel/banco-horas", rotulo: "Banco de horas", icone: "banco" },
-  { href: "/painel/horas-extras", rotulo: "Horas extras", icone: "extras" },
+  { href: "/painel/horas", rotulo: "Horas do mês", icone: "horas" },
   { href: "/painel/feriados", rotulo: "Feriados", icone: "feriados" },
 ] as const;
 
@@ -78,8 +78,8 @@ export default async function LayoutPainel({ children }: { children: React.React
             { href: "/painel/batidas", rotulo: "Batidas", icone: "batidas" },
             { href: "/painel/funcionarios", rotulo: "Funcionários", icone: "funcionarios" },
             { href: "/painel/tablets", rotulo: "Tablets", icone: "tablets" },
+            { href: "/painel/horas", rotulo: "Horas do mês", icone: "horas" },
             { href: "/painel/banco-horas", rotulo: "Banco de horas", icone: "banco" },
-            ...(["dono", "admin", "rh"].includes(empresa.perfil) ? ([{ href: "/painel/horas-extras", rotulo: "Horas extras", icone: "extras" }] as const) : []),
             ...(["dono", "admin", "rh"].includes(empresa.perfil) ? ([{ href: "/painel/fechamento", rotulo: "Fechamento", icone: "fechamento" }] as const) : []),
             { href: "/painel/escala", rotulo: "Escala", icone: "escala" },
             { href: "/painel/atestados", rotulo: "Atestados", icone: "atestados" },

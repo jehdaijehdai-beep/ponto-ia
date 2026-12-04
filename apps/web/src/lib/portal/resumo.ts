@@ -1,5 +1,6 @@
 import { tratamentoDoDia, type TratamentoRegistro } from "../jornada/calendario";
 import { diasNoMes, estadoDoDia } from "../jornada/escala";
+import { resumirHoras, type HorasMes } from "../jornada/horas-mes";
 import type { JornadaRegistro } from "../jornada/jornada";
 
 /**
@@ -22,8 +23,8 @@ export type MeuPonto = {
   funcionario: { id: string; nome: string; cargo: string | null; cpf_mascarado: string; empresa: string; slug: string | null; filial: string; fuso: string };
   marcacoes: { data_hora: string; tipo: TipoBatida; fuso: string; nsr: number; hash: string }[];
   apuracao: {
-    data: string; previsto_min: number; trabalhado_min: number; saldo_min: number; extra_min: number; atraso_min: number;
-    abonado_min: number; falta: "nao" | "justificada" | "injustificada"; situacao: "normal" | "repouso" | "falta" | "incompleto"; feriado: boolean;
+    data: string; previsto_min: number; trabalhado_min: number; saldo_min: number; extra_min: number; extra_repouso_min: number; atraso_min: number;
+    devido_min: number; compensado_min: number; abonado_min: number; falta: "nao" | "justificada" | "injustificada"; situacao: "normal" | "repouso" | "falta" | "incompleto"; feriado: boolean;
   }[];
   jornadas: JornadaRegistro[];
   folgas_escala: string[];
@@ -116,20 +117,9 @@ export function diasDoMes(d: MeuPonto, ano: number, mes: number, hoje: string): 
   return linhas;
 }
 
-export type TotaisMes = { trabalhadoMin: number; saldoMin: number; extraMin: number; atrasoMin: number; faltas: number };
-
-/** Totais do mês até ontem (dias já apurados). */
-export function totaisDoMes(d: MeuPonto, hoje: string): TotaisMes {
-  const t: TotaisMes = { trabalhadoMin: 0, saldoMin: 0, extraMin: 0, atrasoMin: 0, faltas: 0 };
-  for (const a of d.apuracao) {
-    if (a.data >= hoje) continue;
-    t.trabalhadoMin += a.trabalhado_min;
-    t.saldoMin += a.saldo_min;
-    t.extraMin += a.extra_min;
-    t.atrasoMin += a.atraso_min;
-    if (a.situacao === "falta" && a.falta === "injustificada") t.faltas++;
-  }
-  return t;
+/** Totais do mês até ontem: a mesma conta da tela Horas do mês do painel (lib/jornada/horas-mes). */
+export function totaisDoMes(d: MeuPonto, hoje: string): HorasMes {
+  return resumirHoras(d.apuracao, hoje);
 }
 
 /** "+2h15" / "−0h40" / "0h00" (saldo sempre com sinal). */

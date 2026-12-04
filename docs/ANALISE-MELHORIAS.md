@@ -35,7 +35,7 @@ Data: 04/12/2026. Análise feita no código, no banco de dados (local e nuvem, s
 | E6 | Funcionário com batidas mas **sem jornada** naquele período aparece com "Horas trabalhadas 0h00" e "—" em todos os dias | Mostrar as horas trabalhadas mesmo sem jornada, com o alerta "Cadastre a jornada para calcular extras e banco" |
 | E7 | O recálculo automático cobre só os últimos 7 dias, de madrugada. Batidas que o tablet mandou atrasadas (sem internet), ou mudanças mais antigas, ficam sem recalcular | Recalcular na hora quando chega uma batida de dia que já passou. Botão "Recalcular" também na tela de Banco de horas, para a empresa toda |
 | E8 | O Fechamento lista sempre 7 meses, a partir de junho, mesmo antes de a empresa usar o sistema | Começar no primeiro mês com batidas, para não correr o risco de "fechar" mês vazio |
-| E9 | O reflexo das extras no DSR usa a conta simplificada (1/6) | Usar a conta correta: extras ÷ dias úteis × domingos e feriados do mês. Assim fica igual ao cálculo do contador |
+| E9 | O reflexo das extras no DSR só tinha a conta de 1/6 | **Corrigido na Etapa 3.** O 1/6 é o que a Portaria MTE 2.041/2026 (art. 11 §7º) define, então não estava errado. Virou uma opção nas regras: 1/6 (padrão) ou extras ÷ dias úteis × domingos e feriados (Súmula 172 TST), para ficar igual à conta do contador |
 | E10 | Texto desatualizado na Adequação ("em breve, no cálculo das horas"), mas as regras já são usadas | Corrigir o texto |
 | E11 | O Banco de horas diz "Atualizado toda madrugada" sem dizer até quando | Mostrar "Atualizado até ontem (dd/mm)" |
 
@@ -119,7 +119,12 @@ Cada etapa segue o mesmo processo: implementar, testar, fazer commit e publicar 
    - o funcionário pede pelo Meu ponto (últimos 30 dias, até 10 pedidos abertos), o RH recebe aviso e aprova ou recusa em Atestados;
    - o cálculo (banco de horas, extras, faltas) usa as batidas efetivas; o espelho em PDF marca (I) incluída e (D) desconsiderada;
    - pedidos pendentes aparecem nas pendências do fechamento; mês fechado não aceita correção.
-3. **Etapa 3: horas sincronizadas** (E5, E9). Atenção: a pasta do funcionário (Batidas → nome) ainda faz um cálculo próprio, separado do cálculo oficial. Ela vai passar a ler o cálculo oficial (`apuracao_diaria`), igual ao banco, às extras, ao fechamento e ao Meu ponto. Tela "Horas do mês", a mesma conta em todas as telas, links cruzados e DSR correto.
+3. **Etapa 3: horas sincronizadas** (E5, E9). Atenção: a pasta do funcionário (Batidas → nome) ainda faz um cálculo próprio, separado do cálculo oficial. Ela vai passar a ler o cálculo oficial (`apuracao_diaria`), igual ao banco, às extras, ao fechamento e ao Meu ponto. Tela "Horas do mês", a mesma conta em todas as telas, links cruzados e DSR correto. **Concluída em 04/12/2026** (migration 025):
+   - tela nova **Horas do mês** (substitui Horas extras; o endereço antigo continua funcionando), com a conta aberta de cada funcionário: extras − atrasos − faltas = saldo do mês, que entra no banco;
+   - a pasta do funcionário passou a ler o cálculo oficial (`apuracao_diaria`). O cálculo próprio ficou só para a prévia do dia de hoje;
+   - a mesma função (`lib/jornada/horas-mes.ts`) monta os números da tela Horas do mês, da pasta e do Meu ponto. O banco de horas e o fechamento leem o mesmo cálculo;
+   - links cruzados: o saldo abre o extrato do banco, o nome e as extras abrem a pasta, e o banco de horas explica a diferença e leva para Horas do mês;
+   - DSR com as duas contas (opção nas regras); dias com batida faltando ficam fora da conta e aparecem destacados.
 4. **Etapa 4: redesign profissional** (D1 a D9). Menu lateral, cores neutras, componentes padrão, funcionário em abas, tabelas e celular.
 5. **Etapa 5: Fase 5 e IA.** Central do dia, rankings, indicadores e, se você aprovar, os recursos de IA.
 

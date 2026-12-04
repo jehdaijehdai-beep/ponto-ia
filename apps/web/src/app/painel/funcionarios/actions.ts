@@ -182,7 +182,7 @@ export async function salvarSalario(_anterior: EstadoFuncionario, formData: Form
   });
   if (error) return { erro: mensagemDoBanco(error, "Não foi possível salvar o salário.") };
   revalidatePath(`/painel/funcionarios/${v.data.funcionario}`);
-  revalidatePath("/painel/horas-extras");
+  revalidatePath("/painel/horas");
   return { sucesso: "Salário salvo. O histórico anterior foi mantido." };
 }
 

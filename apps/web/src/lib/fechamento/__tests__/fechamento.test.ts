@@ -17,7 +17,7 @@ const func = (nome: string, extra = 92): FuncionarioFechamento => ({
 const dados: DadosFechamento = {
   empresa: { razaoSocial: "Padaria Aurora Ltda", cnpj: "11222333000181" },
   competencia: "2026-11",
-  regras: { atividade: "comercio", tolerancia_marcacao_min: 5, tolerancia_dia_min: 10, destino_saldo: "banco", prazo_banco: "6m", perc_extra_util: 50, perc_extra_repouso: 100, norma_coletiva_8h24: false, regime_compensatorio_cct: false, regra_8h24_stf: false, divisor_convencao: null, inicio_apuracao: "2026-01-01" },
+  regras: { atividade: "comercio", tolerancia_marcacao_min: 5, tolerancia_dia_min: 10, destino_saldo: "banco", prazo_banco: "6m", perc_extra_util: 50, perc_extra_repouso: 100, norma_coletiva_8h24: false, regime_compensatorio_cct: false, regra_8h24_stf: false, divisor_convencao: null, inicio_apuracao: "2026-01-01", calculo_dsr: "portaria" },
   funcionarios: [func("João Pereira da Silva"), func("=HYPERLINK(\"x\")")],
   tratamentosPendentes: 1,
   ajustesPendentes: 0,

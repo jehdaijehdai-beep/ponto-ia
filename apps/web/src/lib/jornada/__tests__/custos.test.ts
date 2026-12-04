@@ -1,6 +1,6 @@
 /** Exemplos de docs/DIFERENCIAIS-ANALISE.md: salário R$ 2.100, divisor 210 → R$ 10,00/h. */
 import { describe, expect, it } from "vitest";
-import { custoPeriodo, salarioVigente, type RegrasCusto } from "../custos";
+import { calendarioDsr, custoPeriodo, salarioVigente, type RegrasCusto } from "../custos";
 
 const regras: RegrasCusto = { perc_extra_util: 50, perc_extra_repouso: 100, divisor_convencao: null, destino_saldo: "pagar" };
 const sal = [{ vigente_desde: "2026-01-01", salario_mensal: 2100 }];
@@ -16,6 +16,14 @@ describe("custo das horas extras", () => {
   it("Ex. 7 — extras de 2h12 a 50% = R$ 33,00 → reflexo no DSR (1/6) = R$ 5,50", () => {
     const c = custoPeriodo([dia("2027-01-12", 92), dia("2027-01-14", 40)], [], sal, regras);
     expect([c.valorExtras, c.reflexoDsr, c.valorFolha]).toEqual([33, 5.5, 38.5]);
+  });
+  it("DSR pela conta dos dias úteis: R$ 33,00 ÷ 25 dias úteis × 6 domingos e feriados = R$ 7,92", () => {
+    const cal = calendarioDsr("2027-01", ["2027-01-01", "2027-02-09"]);
+    expect(cal).toEqual({ diasUteis: 25, repousos: 6 }); // 5 domingos + 1º de janeiro
+    const c = custoPeriodo([dia("2027-01-12", 92), dia("2027-01-14", 40)], [], sal, { ...regras, calculo_dsr: "dias_uteis" }, cal);
+    expect([c.reflexoDsr, c.valorFolha]).toEqual([7.92, 40.92]);
+    // Sem a opção, continua 1/6 (Portaria 2.041).
+    expect(custoPeriodo([dia("2027-01-12", 92), dia("2027-01-14", 40)], [], sal, { ...regras, calculo_dsr: "portaria" }, cal).reflexoDsr).toBe(5.5);
   });
   it("divisor muda com a data: 220 até 15/12/2026, 200 a partir de 16/12/2027", () => {
     expect(custoPeriodo([dia("2026-12-01", 60)], [], sal, regras).valorExtra50).toBe(14.32); // 2100/220 × 1,5

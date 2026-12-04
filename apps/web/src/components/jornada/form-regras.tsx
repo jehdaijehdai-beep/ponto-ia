@@ -19,6 +19,7 @@ type Props = {
     tolerancia_dia_min: number;
     divisor_convencao: number | null;
     inicio_apuracao: string | null;
+    calculo_dsr: "portaria" | "dias_uteis";
   };
   podeEditar: boolean;
 };
@@ -122,6 +123,14 @@ export function FormRegras({ inicial, podeEditar }: Props) {
           <Numero nome="perc_extra_util" rotulo="Adicional da hora extra em dia normal" ajuda="Mínimo de 50% pela Constituição; a convenção pode prever mais." valor={inicial.perc_extra_util} min={50} max={200} sufixo="%" disabled={off} />
           <Numero nome="perc_extra_repouso" rotulo="Adicional em folga ou feriado trabalhado" ajuda="Sem folga compensatória, o padrão é 100% (pagamento em dobro)." valor={inicial.perc_extra_repouso} min={100} max={300} sufixo="%" disabled={off} />
           <Numero nome="divisor_convencao" rotulo="Divisor da convenção (opcional)" ajuda="Deixe em branco para usar o legal: 220, depois 210 e 200 (EC 141). Só preencha se a convenção prevê um menor." valor={inicial.divisor_convencao} min={100} max={220} sufixo="horas" disabled={off} opcional />
+          <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+            Reflexo das extras no DSR
+            <select name="calculo_dsr" defaultValue={inicial.calculo_dsr} disabled={off} className={caixa}>
+              <option value="portaria">1/6 das extras (Portaria MTE 2.041/2026)</option>
+              <option value="dias_uteis">Extras ÷ dias úteis × domingos e feriados</option>
+            </select>
+            <span className="text-xs font-normal text-muted-foreground">Só muda a estimativa em R$ das extras pagas. Use a mesma conta do seu contador.</span>
+          </label>
         </div>
       </Grupo>
 

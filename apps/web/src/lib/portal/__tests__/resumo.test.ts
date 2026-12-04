@@ -15,7 +15,7 @@ const base = (extra: Partial<MeuPonto> = {}): MeuPonto => ({
   ...extra,
 });
 const ap = (data: string, o: Partial<MeuPonto["apuracao"][number]> = {}): MeuPonto["apuracao"][number] => ({
-  data, previsto_min: 480, trabalhado_min: 480, saldo_min: 0, extra_min: 0, atraso_min: 0, abonado_min: 0, falta: "nao", situacao: "normal", feriado: false, ...o,
+  data, previsto_min: 480, trabalhado_min: 480, saldo_min: 0, extra_min: 0, extra_repouso_min: 0, atraso_min: 0, devido_min: 0, compensado_min: 0, abonado_min: 0, falta: "nao", situacao: "normal", feriado: false, ...o,
 });
 
 describe("próximas folgas do funcionário", () => {
@@ -43,9 +43,9 @@ describe("mês do funcionário", () => {
     ],
     apuracao: [
       ap("2026-12-01", { trabalhado_min: 540, saldo_min: 60, extra_min: 60 }),
-      ap("2026-12-02", { trabalhado_min: 0, saldo_min: -480, situacao: "falta", falta: "injustificada" }),
+      ap("2026-12-02", { trabalhado_min: 0, saldo_min: -480, devido_min: 480, situacao: "falta", falta: "injustificada" }),
       ap("2026-12-03", { trabalhado_min: 0, saldo_min: 0, situacao: "falta", falta: "justificada" }),
-      ap("2026-12-04", { trabalhado_min: 460, saldo_min: -20, atraso_min: 20 }),
+      ap("2026-12-04", { trabalhado_min: 460, saldo_min: -20, devido_min: 20, atraso_min: 20 }),
     ],
     tratamentos: [{ id: "t1", funcionario_id: "f1", tipo: "atestado", data_inicio: "2026-12-03", data_fim: "2026-12-03", dia_inteiro: true, minutos: null, status: "aprovado" }],
   });
@@ -66,7 +66,7 @@ describe("mês do funcionário", () => {
     expect(linhas[8]).toMatchObject({ trabalhadoMin: null, saldoMin: null, marcador: null });
   });
   it("totais só dos dias já fechados", () => {
-    expect(totaisDoMes(d, "2026-12-04")).toEqual({ trabalhadoMin: 540, saldoMin: -420, extraMin: 60, atrasoMin: 0, faltas: 1 });
+    expect(totaisDoMes(d, "2026-12-04")).toMatchObject({ trabalhadoMin: 540, saldoMin: -420, extraMin: 60, atrasoMin: 0, faltaMin: 480, faltas: 1 });
   });
   it("saldo sempre com sinal", () => {
     expect([formatarSaldo(135), formatarSaldo(-40), formatarSaldo(0)]).toEqual(["+2h15", "−0h40", "0h00"]);

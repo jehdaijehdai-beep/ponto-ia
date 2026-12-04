@@ -11,12 +11,13 @@ import { batidasEfetivas, COLUNAS_AJUSTE, ROTULO_STATUS_AJUSTE, type Ajuste } fr
 import { ORDEM_TIPOS, TIPOS } from "@/components/quiosque/tipos";
 import { exigirPainel } from "@/lib/auth/dal";
 import { buscarBatidas, diaNoFuso, formatarDia, horaNoFuso, MES_REGEX, porTipo, somarDias, type Batida } from "@/lib/batidas";
-import { apurarDia, totalizar, type ApuracaoDia } from "@/lib/jornada/apuracao";
+import { apurarDia, type ApuracaoDia } from "@/lib/jornada/apuracao";
 import { alertasFuncionamento, feriadosDaFilial, tratamentoDoDia, type HorarioFuncionamento } from "@/lib/jornada/calendario";
 import { ROTULO_LANCAMENTO } from "@/lib/jornada/banco";
 import { jornadaVigente } from "@/lib/jornada/jornada";
 import { formatarMinutos, formatarReais } from "@/lib/jornada/regras";
-import { custoPeriodo } from "@/lib/jornada/custos";
+import { calendarioDsr, custoPeriodo } from "@/lib/jornada/custos";
+import { COLUNAS_DIA_APURADO, comSinal, fraseDaConta, resumirHoras, type DiaApurado } from "@/lib/jornada/horas-mes";
 import { carregarExtrato, carregarFeriados, carregarJornadas, carregarRegras, carregarRemuneracoes, carregarSaldos, carregarTratamentos } from "@/lib/jornada/servidor";
 
 export const metadata: Metadata = { title: "Pasta do funcionário" };
@@ -84,7 +85,7 @@ export default async function PastaFuncionario({
   const ultimo = ultimoDoMes > hoje ? hoje : ultimoDoMes;
   const gere = ["dono", "admin", "rh"].includes(empresa.perfil);
   const veValores = gere || empresa.perfil === "contador";
-  const [batidas, jornadas, regras, listaFeriados, tratamentos, saldos, extrato, salarios, { data: fechamento }] = await Promise.all([
+  const [batidas, jornadas, regras, listaFeriados, tratamentos, saldos, extrato, salarios, { data: fechamento }, { data: oficiais }] = await Promise.all([
     buscarBatidas(supabase, empresa.empresa_id, { de: primeiro, ate: ultimo, funcionarioId: f.id }),
     carregarJornadas(supabase, empresa.empresa_id, f.id),
     carregarRegras(supabase, empresa.empresa_id),
@@ -94,7 +95,16 @@ export default async function PastaFuncionario({
     carregarExtrato(supabase, f.id, primeiro, ultimoDoMes),
     veValores ? carregarRemuneracoes(supabase, empresa.empresa_id, f.id) : Promise.resolve([]),
     supabase.from("fechamentos_mensais").select("status, fechado_em").eq("empresa_id", empresa.empresa_id).eq("competencia", primeiro).eq("status", "fechado").maybeSingle(),
+    // Cálculo oficial dos dias encerrados: o mesmo do banco de horas, do Horas do mês, do fechamento e do Meu ponto.
+    supabase
+      .from("apuracao_diaria")
+      .select(`${COLUNAS_DIA_APURADO}, noturno_min, intervalo_min, tolerancia_aplicada, alertas`)
+      .eq("funcionario_id", f.id)
+      .gte("data", primeiro)
+      .lte("data", ultimoDoMes)
+      .returns<(DiaApurado & { noturno_min: number; intervalo_min: number | null; tolerancia_aplicada: boolean; alertas: string[] | null })[]>(),
   ]);
+  const oficialDoDia = new Map((oficiais ?? []).map((o) => [o.data, o]));
   // Correções de batida do mês (incluir esquecida / desconsiderar errada).
   const { data: ajustesMes } = await supabase.from("marcacoes_ajustes_situacao").select(COLUNAS_AJUSTE).eq("funcionario_id", f.id).gte("dia", primeiro).lte("dia", ultimoDoMes).order("criado_em", { ascending: false });
   const ajustes = (ajustesMes ?? []) as Ajuste[];
@@ -122,7 +132,7 @@ export default async function PastaFuncionario({
   const dias: string[] = [];
   for (let d = ultimo; d >= primeiro; d = new Date(new Date(`${d}T12:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10)) dias.push(d);
 
-  // Apuração de cada dia com a jornada vigente, feriados e atestados/abonos aprovados.
+  // Dias encerrados: o cálculo oficial (apuracao_diaria). Hoje (em andamento): a prévia com as batidas até agora.
   const apuracoes = new Map<string, ApuracaoDia | null>();
   const tratamentosDia = new Map<string, string>();
   // Dias fora do cálculo (as mesmas regras do banco de horas): antes do início da empresa, antes da admissão ou sem jornada.
@@ -132,22 +142,36 @@ export default async function PastaFuncionario({
   for (const d of dias) {
     const tr = tratamentoDoDia(tratamentos, d);
     if (tr) tratamentosDia.set(d, tr.rotulo + (tr.diaInteiro ? "" : ` (${formatarMinutos(tr.minutos ?? 0)})`));
+    const indice = (new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7; // seg = 0
+    const marcacoes = batidasEfetivas(porDia.get(d) ?? [], ajustesDoDia(d)).map((b) => ({ tipo: b.tipo, minutos: minutosLocais(b.data_hora, b.fuso) }));
+    const funcionamento = alertasFuncionamento(f.filiais?.horario_funcionamento ?? null, indice, marcacoes.map((m) => m.minutos));
+    const o = d < hoje ? oficialDoDia.get(d) : undefined;
+    if (o) {
+      apuracoes.set(d, {
+        previstoMin: o.previsto_min, trabalhadoMin: o.trabalhado_min, saldoMin: o.saldo_min, extraMin: o.extra_min, extraRepousoMin: o.extra_repouso_min,
+        atrasoMin: o.atraso_min, devidoMin: o.devido_min, abonadoMin: o.abonado_min, compensadoMin: o.compensado_min, noturnoMin: o.noturno_min,
+        intervaloMin: o.intervalo_min, falta: o.falta, situacao: o.situacao, toleranciaAplicada: o.tolerancia_aplicada, alertas: [...(o.alertas ?? []), ...funcionamento],
+      });
+      continue;
+    }
     const j = jornadaVigente(jornadas, d);
     const motivoFora = !regras.inicio_apuracao || d < regras.inicio_apuracao ? "antes do início" : f.data_admissao && d < f.data_admissao ? "antes da admissão" : !j ? "sem jornada" : null;
     if (motivoFora || !j) {
       apuracoes.set(d, null);
-      const marcs = batidasEfetivas(porDia.get(d) ?? [], ajustesDoDia(d)).map((b) => ({ tipo: b.tipo, minutos: minutosLocais(b.data_hora, b.fuso) }));
-      if (marcs.length) {
-        const t = apurarDia({ jornadaDia: null, marcacoes: marcs, ehFeriado: false, tratamento: null, momento: d === hoje ? "hoje" : "passado", toleranciaMarcacaoMin: 0, toleranciaDiaMin: 0 }).trabalhadoMin;
+      if (marcacoes.length) {
+        const t = apurarDia({ jornadaDia: null, marcacoes, ehFeriado: false, tratamento: null, momento: d === hoje ? "hoje" : "passado", toleranciaMarcacaoMin: 0, toleranciaDiaMin: 0 }).trabalhadoMin;
         trabalhadoForaMin += t;
         foraDoCalculo.set(d, `${formatarMinutos(t)} · ${motivoFora ?? "sem jornada"}`);
       }
       continue;
     }
-    const indice = (new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7; // seg = 0
-    const marcacoes = batidasEfetivas(porDia.get(d) ?? [], ajustesDoDia(d)).map((b) => ({ tipo: b.tipo, minutos: minutosLocais(b.data_hora, b.fuso) }));
-    // Folga da escala = dia de repouso. Repouso/feriado compensado na semana vale como dia normal
-    // com o horário do dia que virou folga (sem dobra — Portaria MTE 2.041/2026 art. 5º §6º).
+    if (d < hoje) {
+      // Dia encerrado ainda sem cálculo (o cálculo roda toda madrugada; "Recalcular" faz na hora).
+      apuracoes.set(d, null);
+      foraDoCalculo.set(d, "calculando");
+      continue;
+    }
+    // Hoje: prévia (folga da escala = repouso; repouso/feriado compensado na semana vale como dia normal, sem dobra).
     let jornadaDia = folgasEscala.has(d) ? null : j.dias[indice];
     let ehFeriado = feriados.has(d);
     const compensadoPor = compensacoes.get(d);
@@ -155,28 +179,21 @@ export default async function PastaFuncionario({
       jornadaDia = j.dias[(new Date(`${compensadoPor}T12:00:00Z`).getUTCDay() + 6) % 7];
       ehFeriado = false;
     }
-    const a = apurarDia({
-      jornadaDia,
-      marcacoes,
-      ehFeriado,
-      tratamento: tr,
-      momento: d === hoje ? "hoje" : "passado",
-      toleranciaMarcacaoMin: regras.tolerancia_marcacao_min,
-      toleranciaDiaMin: regras.tolerancia_dia_min,
-    });
-    a.alertas.push(...alertasFuncionamento(f.filiais?.horario_funcionamento ?? null, indice, marcacoes.map((m) => m.minutos)));
+    const a = apurarDia({ jornadaDia, marcacoes, ehFeriado, tratamento: tr, momento: "hoje", toleranciaMarcacaoMin: regras.tolerancia_marcacao_min, toleranciaDiaMin: regras.tolerancia_dia_min });
+    a.alertas.push(...funcionamento);
     apuracoes.set(d, a);
   }
-  const apuradas = [...apuracoes.values()].filter((a): a is ApuracaoDia => !!a);
-  const totais = totalizar(apuradas);
+  // Totais do mês: a mesma conta da tela Horas do mês (só dias encerrados; batida faltando fica de fora).
+  const h = resumirHoras(oficiais ?? [], hoje);
   // Custo estimado das extras do mês (só quem vê salário; dias encerrados).
   const custo =
     veValores && salarios.length
       ? custoPeriodo(
-          [...apuracoes].filter(([d, a]) => a && d !== hoje).map(([d, a]) => ({ data: d, extraMin: a!.extraMin, extraRepousoMin: a!.extraRepousoMin, noturnoMin: a!.noturnoMin })),
+          (oficiais ?? []).filter((o) => o.data < hoje && o.situacao !== "incompleto").map((o) => ({ data: o.data, extraMin: o.extra_min, extraRepousoMin: o.extra_repouso_min, noturnoMin: o.noturno_min })),
           extrato,
           salarios,
           regras,
+          calendarioDsr(mes, feriados.keys()),
         )
       : null;
   const alertasMes = dias.flatMap((d) => (apuracoes.get(d)?.alertas ?? []).map((texto) => ({ d, texto }))).reverse();
@@ -265,34 +282,43 @@ export default async function PastaFuncionario({
           </Link>
         </div>
       ) : (
-        <section aria-label="Resumo do mês" className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-          <Cartao
-            titulo="Horas trabalhadas"
-            valor={formatarMinutos(totais.trabalhadoMin + trabalhadoForaMin)}
-            nota={`de ${formatarMinutos(totais.previstoMin)} previstas${trabalhadoForaMin ? ` · ${formatarMinutos(trabalhadoForaMin)} fora do cálculo` : ""}`}
-          />
-          <Cartao
-            titulo={regras.destino_saldo === "pagar" ? "Saldo do mês" : "Saldo (banco de horas)"}
-            valor={`${totais.saldoMin > 0 ? "+" : ""}${formatarMinutos(totais.saldoMin)}`}
-            cor={totais.saldoMin > 0 ? "text-green-800" : totais.saldoMin < 0 ? "text-red-800" : ""}
-            nota="positivo = crédito · negativo = débito"
-          />
-          <Cartao
-            titulo="Horas extras"
-            valor={formatarMinutos(totais.extraMin + totais.extraRepousoMin)}
-            nota={[
-              totais.extraRepousoMin ? `${formatarMinutos(totais.extraRepousoMin)} em folga/feriado` : `${regras.perc_extra_util}% em dia normal`,
-              custo && custo.valorExtras > 0 ? `≈ ${formatarReais(custo.valorExtras)}${regras.destino_saldo === "pagar" ? "" : " (no banco)"}` : "",
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          />
-          <Cartao
-            titulo="Faltas e atrasos"
-            valor={`${totais.faltasInjustificadas} · ${totais.atrasos}`}
-            cor={totais.faltasInjustificadas ? "text-red-800" : ""}
-            nota={`faltas sem justificativa · atrasos (${formatarMinutos(totais.atrasoMin)})${totais.faltasJustificadas ? ` · ${totais.faltasJustificadas} justificada(s)` : ""}`}
-          />
+        <section aria-label="Resumo do mês" className="flex flex-col gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+            <Cartao
+              titulo="Horas trabalhadas"
+              valor={formatarMinutos(h.trabalhadoMin + trabalhadoForaMin)}
+              nota={`de ${formatarMinutos(h.previstoMin)} previstas${trabalhadoForaMin ? ` · ${formatarMinutos(trabalhadoForaMin)} fora do cálculo` : ""}`}
+            />
+            <Cartao
+              titulo="Horas extras"
+              valor={h.extraMin + h.extraRepousoMin ? `+${formatarMinutos(h.extraMin + h.extraRepousoMin)}` : "0h00"}
+              nota={[
+                h.extraRepousoMin ? `${formatarMinutos(h.extraRepousoMin)} em folga/feriado` : `${regras.perc_extra_util}% em dia normal`,
+                custo && custo.valorExtras > 0 ? `≈ ${formatarReais(custo.valorExtras)}${regras.destino_saldo === "pagar" ? "" : " (no banco)"}` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            />
+            <Cartao
+              titulo="Atrasos e faltas"
+              valor={h.atrasoMin + h.faltaMin + h.folgaBancoMin ? `−${formatarMinutos(h.atrasoMin + h.faltaMin + h.folgaBancoMin)}` : "0h00"}
+              cor={h.faltas ? "text-red-800" : ""}
+              nota={`${h.faltas} falta(s) sem justificativa · ${h.diasComAtraso} dia(s) com atraso${h.faltasJustificadas ? ` · ${h.faltasJustificadas} justificada(s)` : ""}`}
+            />
+            <Cartao
+              titulo={regras.destino_saldo === "pagar" ? "Saldo do mês" : "Saldo do mês (banco)"}
+              valor={comSinal(h.saldoMin)}
+              cor={h.saldoMin > 0 ? "text-green-800" : h.saldoMin < 0 ? "text-red-800" : ""}
+              nota={regras.destino_saldo === "pagar" ? "extras a pagar menos descontos" : "entrou no banco de horas"}
+            />
+          </div>
+          <p className="text-sm text-muted-foreground">
+            <span className="tabular-nums">{fraseDaConta(h)}</span> · até ontem
+            {h.diasIncompletos > 0 && <span className="text-orange-900"> · {h.diasIncompletos} dia(s) com batida faltando ficam de fora até a correção</span>} ·{" "}
+            <Link href={`/painel/horas?mes=${mes}`} className="font-medium underline">
+              Horas do mês da equipe
+            </Link>
+          </p>
         </section>
       )}
 

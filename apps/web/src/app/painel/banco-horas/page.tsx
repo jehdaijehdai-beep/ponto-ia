@@ -68,6 +68,14 @@ export default async function PaginaBancoHoras() {
         </p>
       )}
 
+      <p className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm">
+        O banco guarda o saldo de <strong>todos os meses</strong>. A conta de cada mês (extras − atrasos − faltas) está em{" "}
+        <Link href="/painel/horas" className="font-semibold underline">
+          Horas do mês
+        </Link>
+        : o saldo do mês de lá é o que entrou aqui.
+      </p>
+
       <section aria-label="Resumo" className="grid grid-cols-2 gap-2 sm:gap-3">
         <div className="rounded-xl border border-border bg-card px-4 py-3">
           <p className="text-sm text-muted-foreground">Horas a compensar (crédito dos funcionários)</p>

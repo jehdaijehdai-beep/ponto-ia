@@ -69,6 +69,7 @@ const esquemaRegras = z.object({
   tolerancia_dia_min: inteiro(0, 10, "A tolerância por dia vai de 0 a 10 minutos (CLT art. 58 §1º)."),
   divisor_convencao: z.union([z.literal(""), inteiro(100, 220, "O divisor da convenção vai de 100 a 220 (ou deixe em branco).")]),
   inicio_apuracao: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data de início inválida.")]),
+  calculo_dsr: z.enum(["portaria", "dias_uteis"], { error: "Escolha como calcular o reflexo no DSR." }),
 });
 
 export async function salvarRegras(_anterior: EstadoJornada, formData: FormData): Promise<EstadoJornada> {
@@ -87,6 +88,7 @@ export async function salvarRegras(_anterior: EstadoJornada, formData: FormData)
     tolerancia_marcacao_min: v.data.tolerancia_marcacao_min,
     tolerancia_dia_min: v.data.tolerancia_dia_min,
     divisor_convencao: v.data.divisor_convencao === "" ? null : v.data.divisor_convencao,
+    calculo_dsr: v.data.calculo_dsr,
     // Em branco = mantém o que está (preenchido sozinho na primeira batida).
     ...(v.data.inicio_apuracao ? { inicio_apuracao: v.data.inicio_apuracao } : {}),
   });

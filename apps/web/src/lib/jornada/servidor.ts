@@ -17,6 +17,8 @@ export type RegrasEmpresa = {
   divisor_convencao: number | null;
   /** Primeiro dia apurado (preenchido na primeira batida da empresa). */
   inicio_apuracao: string | null;
+  /** Reflexo das extras no DSR: 1/6 (Portaria 2.041) ou dias úteis × domingos e feriados. */
+  calculo_dsr: "portaria" | "dias_uteis";
 };
 
 export const REGRAS_PADRAO: RegrasEmpresa = {
@@ -32,6 +34,7 @@ export const REGRAS_PADRAO: RegrasEmpresa = {
   regra_8h24_stf: false,
   divisor_convencao: null,
   inicio_apuracao: null,
+  calculo_dsr: "portaria",
 };
 
 export async function carregarRegras(supabase: Sessao["supabase"], empresaId: string): Promise<RegrasEmpresa> {

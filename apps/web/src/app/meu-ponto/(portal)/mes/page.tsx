@@ -7,6 +7,7 @@ import { PortalShell, SemAcessoPortal } from "@/components/portal/shell";
 import { ROTULO_STATUS_AJUSTE } from "@/lib/ajustes";
 import { diaNoFuso, formatarDia, horaNoFuso, MES_REGEX, somarDias } from "@/lib/batidas";
 import { diasNoMes } from "@/lib/jornada/escala";
+import { fraseDaConta } from "@/lib/jornada/horas-mes";
 import { formatarMinutos } from "@/lib/jornada/regras";
 import { diasDoMes, formatarSaldo, totaisDoMes, type Marcador } from "@/lib/portal/resumo";
 import { carregarAjustes, carregarEspelhos, carregarMeuPonto, type MeuAjuste } from "@/lib/portal/servidor";
@@ -80,9 +81,9 @@ export default async function PaginaMeuMes({ searchParams }: { searchParams: Pro
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Resumo do mês">
         {[
           ["Trabalhado", formatarMinutos(totais.trabalhadoMin)],
+          ["Horas extras", formatarSaldo(totais.extraMin + totais.extraRepousoMin)],
+          ["Atrasos e faltas", formatarSaldo(-(totais.atrasoMin + totais.faltaMin + totais.folgaBancoMin))],
           ["Saldo do mês", formatarSaldo(totais.saldoMin)],
-          ["Horas extras", formatarMinutos(totais.extraMin)],
-          ["Faltas", String(totais.faltas)],
         ].map(([rotulo, valor]) => (
           <div key={rotulo} className="rounded-xl border border-border bg-card p-3">
             <p className="text-xs text-muted-foreground">{rotulo}</p>
@@ -90,7 +91,11 @@ export default async function PaginaMeuMes({ searchParams }: { searchParams: Pro
           </div>
         ))}
       </section>
-      <p className="-mt-2 text-xs text-muted-foreground">O dia de hoje entra no resumo amanhã, quando o dia fecha.</p>
+      <p className="-mt-2 text-xs text-muted-foreground">
+        <span className="tabular-nums">{fraseDaConta(totais)}</span>
+        {totais.faltas > 0 && ` · ${totais.faltas} falta(s)`}
+        {totais.diasIncompletos > 0 && ` · ${totais.diasIncompletos} dia(s) com batida faltando ficam de fora até a correção`}. O dia de hoje entra amanhã, quando o dia fecha.
+      </p>
 
       <ol className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card">
         {linhas.map((l) => (

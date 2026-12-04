@@ -64,6 +64,9 @@ export default async function ExtratoBancoHoras({ params, searchParams }: { para
               Extrato do banco de horas{f.cargo ? ` · ${f.cargo}` : ""} ·{" "}
               <Link href={`/painel/batidas/funcionario/${f.id}?mes=${mes}`} className="underline">
                 ver batidas
+              </Link> ·{" "}
+              <Link href={`/painel/horas?mes=${mes}`} className="underline">
+                horas do mês
               </Link>
             </p>
           </div>

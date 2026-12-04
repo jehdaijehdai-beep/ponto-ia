@@ -2,7 +2,7 @@ import "server-only";
 import type { Sessao } from "@/lib/auth/dal";
 import { diaNoFuso, horaNoFuso } from "@/lib/batidas";
 import { ROTULO_TRATAMENTO, type TipoTratamento } from "@/lib/jornada/calendario";
-import { custoPeriodo } from "@/lib/jornada/custos";
+import { calendarioDsr, custoPeriodo } from "@/lib/jornada/custos";
 import { carregarRegras, carregarRemuneracoes, type RegrasEmpresa } from "@/lib/jornada/servidor";
 
 /**
@@ -222,10 +222,11 @@ export async function carregarDadosFechamento(supabase: Supa, empresaId: string,
     const sal = salarios.filter((s) => s.funcionario_id === f.id);
     const custo = sal.length
       ? custoPeriodo(
-          dias.map((a) => ({ data: a.data, extraMin: a.extra_min, extraRepousoMin: a.extra_repouso_min, noturnoMin: a.noturno_min })),
+          dias.filter((a) => a.situacao !== "incompleto").map((a) => ({ data: a.data, extraMin: a.extra_min, extraRepousoMin: a.extra_repouso_min, noturnoMin: a.noturno_min })),
           doMes,
           sal,
           regras,
+          calendarioDsr(competencia, feriados.filter((x) => x.tipo === "feriado" && (!x.filial_id || x.filial_id === f.filial_id)).map((x) => x.data)),
         )
       : null;
     const soma = (k: "previsto_min" | "trabalhado_min" | "extra_min" | "extra_repouso_min" | "noturno_min" | "devido_min" | "atraso_min") =>
