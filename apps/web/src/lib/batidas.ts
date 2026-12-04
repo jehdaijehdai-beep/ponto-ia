@@ -9,6 +9,8 @@ export type Batida = {
   data_hora: string;
   fuso: string;
   metodo_identificacao: "pin" | "nome_foto" | "facial" | "qr";
+  /** Feita no tablet sem internet e enviada depois (a hora é a da batida). */
+  offline?: boolean;
   foto_path: string | null;
   funcionario_id: string;
   dispositivos: { nome: string } | null;
@@ -56,7 +58,7 @@ export async function buscarBatidas(
 ): Promise<Batida[]> {
   let consulta = supabase
     .from("marcacoes")
-    .select("id, nsr, tipo, data_hora, fuso, metodo_identificacao, foto_path, funcionario_id, dispositivos(nome), conferencias_foto(status)")
+    .select("id, nsr, tipo, data_hora, fuso, metodo_identificacao, offline, foto_path, funcionario_id, dispositivos(nome), conferencias_foto(status)")
     .eq("empresa_id", empresaId)
     .gte("data_hora", new Date(`${de}T00:00:00-02:00`).toISOString())
     .lte("data_hora", new Date(`${ate}T23:59:59-05:00`).toISOString())

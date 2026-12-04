@@ -172,7 +172,7 @@ export async function notificarAlertasExtra(): Promise<number> {
  * Avisa dono/admin/RH que veem o funcionário (atestado enviado pelo Meu ponto, espelho contestado).
  * Quem pediu "ocultar nome" recebe o texto sem o nome. Nunca lança erro.
  */
-export async function notificarRh(funcionarioId: string, tipo: "atestado_portal" | "espelho_contestado" | "ajuste_portal", m: { titulo: string; tituloSemNome: string; corpo: string; url: string }) {
+export async function notificarRh(funcionarioId: string, tipo: "atestado_portal" | "espelho_contestado" | "ajuste_portal" | "offline_recusada", m: { titulo: string; tituloSemNome: string; corpo: string; url: string }) {
   if (!pushConfigurado()) return;
   try {
     const admin = criarClienteAdmin();

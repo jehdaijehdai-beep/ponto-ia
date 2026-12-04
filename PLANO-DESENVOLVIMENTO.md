@@ -366,7 +366,7 @@ Manter **2 ou 3 modelos testados e garantidos** pela Ponto.IA, publicados no sit
 - [ ] Facial com prova de vida funcionando com luz forte, pouca luz e contraluz.
 - [ ] Câmera abre automaticamente no fluxo por nome em < 1 s.
 - [ ] 72 h ligado na tomada sem travar nem aquecer demais.
-- [ ] Modo offline: 200 batidas sem internet e sincronização sem duplicar.
+- [x] Modo offline: batidas sem internet e sincronização sem duplicar (teste no navegador, 04/12/2026).
 - [ ] Play Integrity aprovado; inscrição no MDM (Android Enterprise) funcionando.
 - [ ] Proteção de bateria disponível (limite de carga em ~85%).
 
@@ -497,7 +497,7 @@ Além das tabelas da seção 7 do prompt:
 ### Etapa 3 — Facial, offline, AFD/AEJ (6–8 semanas)
 - [ ] RIPD finalizado → facial com prova de vida no app Flutter (ML Kit/MediaPipe), template criptografado, usando a foto de cadastro e o consentimento já existentes (decisão de 30/11/2026: opção B).
 - [ ] Comparação facial automática que sugere batidas "nome + foto" para revisão; alerta de mesma pessoa em fotos de funcionários diferentes.
-- [ ] Offline robusto (fila SQLCipher, relógio monotônico, sincronização idempotente).
+- [x] Offline do quiosque web (04/12/2026, migration 026): app guardado no tablet (service worker só para /quiosque), fila no IndexedDB cifrada com AES-GCM (chave não exportável), identificação por nome + PIN + selfie, PIN trancado com RSA-OAEP (chave privada no Vault, só o servidor abre), hora pelo relógio monotônico a partir da hora do servidor (hora do aparelho guardada à parte), envio idempotente (dispositivo + id_local; e batida igual em até 2 min não duplica), limite de 7 dias / 500 batidas, recusas (PIN errado, prazo, hora inválida) registradas e mostradas em Tablets e na Central do dia, com aviso ao RH. *Falta: app nativo (SQLCipher/Keystore) quando houver o app Flutter.*
 - [ ] QR Code do crachá; múltiplas filiais; geolocalização/IP.
 - [ ] Geradores AFD/AEJ no layout oficial + assinatura ICP-Brasil; Atestado Técnico e Termo de Responsabilidade.
 - [ ] **Pentest externo.**

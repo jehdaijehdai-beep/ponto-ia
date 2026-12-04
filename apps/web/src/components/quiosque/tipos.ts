@@ -18,6 +18,8 @@ export type Contexto = {
   filial: { id: string; nome: string; fuso: string };
   marca: { cor: string | null; cor_texto: string | null; logoUrl: string | null };
   config: { permitir_registro_por_nome: boolean; exigir_pin_apos_nome: boolean };
+  /** Chave pública (SPKI base64) que tranca o PIN das batidas feitas sem internet. */
+  chaveOffline: string | null;
   agora: number;
 };
 

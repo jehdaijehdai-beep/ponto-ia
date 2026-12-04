@@ -1,8 +1,10 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, Clock3, Hash, KeyRound, List, Loader2, UserRound, WifiOff, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock3, CloudUpload, Hash, KeyRound, List, Loader2, UserRound, WifiOff, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { gravarGeral, guardarNaFila, lerFila, lerGeral, removerDaFila, resumoFila, trancarPin } from "@/lib/quiosque/fila-offline";
+import { instanteOffline, podeGuardar, proximaOffline, type BaseRelogio } from "@/lib/quiosque/offline-regras";
 import { CameraSelfie } from "./camera";
 import { TecladoNumerico } from "./teclado";
 import {
@@ -32,6 +34,7 @@ type Tela =
   | { t: "enviando" }
   | { t: "recente"; segundos: number; envio: Envio }
   | { t: "sucesso"; comp: Comprovante; semFoto: boolean }
+  | { t: "sucessoOffline"; nome: string; tipo: TipoMarcacao; instante: number }
   | { t: "erro"; mensagem: string };
 
 const INATIVIDADE_MS = 30_000;
@@ -75,9 +78,55 @@ export function Quiosque() {
   const [tela, setTela] = useState<Tela>({ t: "carregando" });
   const [ctx, setCtx] = useState<Contexto | null>(null);
   const [offline, setOffline] = useState(false);
+  const [pendentes, setPendentes] = useState(0); // batidas guardadas sem internet, aguardando envio
   const deslocamento = useRef(0); // relógio do servidor - relógio do tablet
+  const base = useRef<BaseRelogio | null>(null); // hora do servidor na última conexão (para as batidas offline)
+  const sincronizando = useRef(false);
   const [agora, setAgora] = useState(0); // definido ao receber a hora do servidor
   const ultimoToque = useRef(0); // momento do último toque (0 = ainda não tocou)
+
+  const atualizarPendentes = useCallback(async () => {
+    try {
+      setPendentes((await resumoFila()).quantidade);
+    } catch {
+      /* IndexedDB indisponível */
+    }
+  }, []);
+
+  /** Envia as batidas guardadas sem internet, uma por vez, na ordem em que foram feitas. */
+  const sincronizar = useCallback(async () => {
+    if (sincronizando.current) return;
+    sincronizando.current = true;
+    try {
+      for (const item of await lerFila()) {
+        const form = new FormData();
+        form.set("id", item.id);
+        form.set("funcionario", item.funcionario);
+        form.set("tipo", item.tipo);
+        form.set("instante", new Date(item.instante).toISOString());
+        form.set("instante_dispositivo", new Date(item.instanteDispositivo).toISOString());
+        form.set("pin", item.pinCifrado);
+        form.set("foto", item.foto, "selfie.jpg");
+        const r = await api<{ status?: string }>("sincronizar", { method: "POST", body: form });
+        if (r.status === 401) {
+          setTela({ t: "parear" });
+          break;
+        }
+        if (r.status === 0) {
+          setOffline(true);
+          break;
+        }
+        if (r.ok && (r.dados.status === "ok" || r.dados.status === "recusada")) await removerDaFila(item.id);
+        else if (r.status >= 500) break; // servidor com problema: tenta de novo depois
+        // 400 (item com problema): fica na fila e segue para o próximo
+      }
+    } catch {
+      /* tenta de novo na próxima volta */
+    } finally {
+      sincronizando.current = false;
+      await atualizarPendentes();
+    }
+  }, [atualizarPendentes]);
 
   const carregarContexto = useCallback(async () => {
     const r = await api<Contexto>("contexto");
@@ -87,24 +136,76 @@ export function Quiosque() {
     }
     if (!r.ok) {
       setOffline(true);
+      // Sem internet desde que o app abriu: usa o que ficou guardada na última conexão.
+      if (!base.current) {
+        const [salvo, b] = await Promise.all([lerGeral<Contexto>("contexto").catch(() => undefined), lerGeral<BaseRelogio>("base").catch(() => undefined)]);
+        if (salvo && b) {
+          base.current = { ...b, monotonico: null };
+          deslocamento.current = b.servidor - b.dispositivo;
+          setAgora(Date.now() + deslocamento.current);
+          setCtx(salvo);
+          setTela((atual) => (atual.t === "carregando" ? { t: "descanso" } : atual));
+        } else {
+          setTela((atual) => (atual.t === "carregando" ? { t: "erro", mensagem: "Sem internet. Conecte este tablet à internet pelo menos uma vez para começar." } : atual));
+        }
+      }
       return;
     }
     setOffline(false);
     deslocamento.current = r.dados.agora - Date.now();
+    base.current = { servidor: r.dados.agora, monotonico: performance.now(), dispositivo: Date.now() };
     setAgora(r.dados.agora);
     setCtx(r.dados);
-    setTela((atual) => (atual.t === "carregando" || atual.t === "parear" ? { t: "descanso" } : atual));
-  }, []);
+    setTela((atual) => (atual.t === "carregando" || atual.t === "parear" || (atual.t === "erro" && !ctxRef.current) ? { t: "descanso" } : atual));
+    ctxRef.current = r.dados;
+    // Guarda para funcionar sem internet: dados do tablet, relógio e a lista de nomes.
+    void gravarGeral("contexto", r.dados).catch(() => undefined);
+    void gravarGeral("base", { ...base.current, monotonico: null }).catch(() => undefined);
+    void api<{ funcionarios: { id: string; nome_exibicao: string }[] }>("funcionarios").then((f) => {
+      if (f.ok) void gravarGeral("funcionarios", f.dados.funcionarios ?? []).catch(() => undefined);
+    });
+    void sincronizar();
+  }, [sincronizar]);
+  const ctxRef = useRef<Contexto | null>(null);
 
-  // Contexto inicial + heartbeat a cada 5 min
+  // Contexto inicial
   useEffect(() => {
-    const inicial = setTimeout(carregarContexto, 0);
-    const id = setInterval(carregarContexto, 5 * 60_000);
+    const inicial = setTimeout(() => {
+      void carregarContexto();
+      void atualizarPendentes();
+    }, 0);
+    return () => clearTimeout(inicial);
+  }, [carregarContexto, atualizarPendentes]);
+
+  // Heartbeat: a cada 5 min com internet; sem internet (ou com batidas para enviar), a cada 30 s.
+  useEffect(() => {
+    const id = setInterval(carregarContexto, offline || pendentes > 0 ? 30_000 : 5 * 60_000);
+    const voltou = () => void carregarContexto();
+    const caiu = () => setOffline(true);
+    window.addEventListener("online", voltou);
+    window.addEventListener("offline", caiu);
     return () => {
-      clearTimeout(inicial);
       clearInterval(id);
+      window.removeEventListener("online", voltou);
+      window.removeEventListener("offline", caiu);
     };
-  }, [carregarContexto]);
+  }, [carregarContexto, offline, pendentes]);
+
+  // Guarda o app no tablet (service worker) para abrir mesmo sem internet.
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    void navigator.serviceWorker
+      .register("/sw.js", { scope: "/" })
+      .then(() => navigator.serviceWorker.ready)
+      .then((reg) => {
+        const arquivos = performance
+          .getEntriesByType("resource")
+          .map((e) => e.name)
+          .filter((u) => u.startsWith(`${location.origin}/_next/static/`));
+        reg.active?.postMessage({ tipo: "guardar-quiosque", arquivos });
+      })
+      .catch(() => undefined);
+  }, []);
 
   // Relógio (hora do servidor)
   useEffect(() => {
@@ -134,14 +235,14 @@ export function Quiosque() {
   // Volta ao descanso por inatividade
   useEffect(() => {
     const id = setInterval(() => {
-      if (["descanso", "parear", "carregando", "enviando", "foto", "sucesso"].includes(tela.t)) return;
+      if (["descanso", "parear", "carregando", "enviando", "foto", "sucesso", "sucessoOffline"].includes(tela.t)) return;
       if (ultimoToque.current && Date.now() - ultimoToque.current > INATIVIDADE_MS) setTela({ t: "descanso" });
     }, 2000);
     return () => clearInterval(id);
   }, [tela.t]);
 
   useEffect(() => {
-    if (tela.t !== "sucesso") return;
+    if (tela.t !== "sucesso" && tela.t !== "sucessoOffline") return;
     const id = setTimeout(() => setTela({ t: "descanso" }), SUCESSO_MS);
     return () => clearTimeout(id);
   }, [tela]);
@@ -153,6 +254,40 @@ export function Quiosque() {
     }
     return false;
   };
+
+  /** Guarda a batida no tablet (sem internet). Exige PIN (vai trancado) e selfie. */
+  async function guardarOffline(envio: Envio) {
+    setTela({ t: "enviando" });
+    try {
+      if (!envio.pin || !envio.foto || !ctx?.chaveOffline || !base.current) throw new Error("incompleto");
+      const resumo = await resumoFila();
+      const limite = podeGuardar(resumo.quantidade, resumo.maisAntiga, Date.now() + deslocamento.current);
+      if (!limite.ok) {
+        bip(false);
+        setTela({ t: "erro", mensagem: limite.motivo });
+        return;
+      }
+      const id = crypto.randomUUID();
+      const { instante, fonte } = instanteOffline(base.current, performance.now(), Date.now(), resumo.ultima);
+      await guardarNaFila({
+        id,
+        funcionario: envio.func.id,
+        nome: envio.func.nome,
+        tipo: envio.tipo,
+        instante,
+        instanteDispositivo: Date.now(),
+        fonteRelogio: fonte,
+        pinCifrado: await trancarPin(envio.pin, id, ctx.chaveOffline),
+        foto: envio.foto,
+      });
+      await atualizarPendentes();
+      bip(true);
+      setTela({ t: "sucessoOffline", nome: envio.func.nome, tipo: envio.tipo, instante });
+    } catch {
+      bip(false);
+      setTela({ t: "erro", mensagem: "Sem internet e não foi possível guardar a batida no tablet. Avise o responsável." });
+    }
+  }
 
   async function enviar(envio: Envio, confirmar = false) {
     setTela({ t: "enviando" });
@@ -166,6 +301,14 @@ export function Quiosque() {
 
     const r = await api<{ status?: string; segundos?: number } & Partial<Comprovante>>("registrar", { method: "POST", body: form });
     if (tratar401(r)) return;
+    if (r.status === 0) {
+      // A internet caiu no meio: com PIN e selfie, guarda no tablet; sem isso, pede para usar o nome + PIN.
+      setOffline(true);
+      if (envio.pin && envio.foto && ctx?.chaveOffline) return void guardarOffline(envio);
+      bip(false);
+      setTela({ t: "erro", mensagem: "Sem internet. Toque em Tentar novamente, escolha seu nome e digite seu PIN." });
+      return;
+    }
     if (!r.ok) {
       bip(false);
       setTela({ t: "erro", mensagem: r.dados.erro ?? "Não foi possível registrar. Tente novamente." });
@@ -178,6 +321,30 @@ export function Quiosque() {
     }
     bip(true);
     setTela({ t: "sucesso", comp: r.dados as Comprovante, semFoto: !envio.foto });
+  }
+
+  async function tocarParaRegistrar() {
+    if (!ctx) return;
+    if (!offline) return setTela(ctx.config.permitir_registro_por_nome ? { t: "escolher" } : { t: "pin" });
+    // Sem internet: nome da lista + PIN + selfie (o PIN é conferido pelo servidor quando a internet voltar).
+    if (!ctx.chaveOffline) return setTela({ t: "erro", mensagem: "Sem internet. Este tablet ainda não pode guardar batidas: conecte à internet uma vez." });
+    const resumo = await resumoFila().catch(() => null);
+    const limite = resumo ? podeGuardar(resumo.quantidade, resumo.maisAntiga, Date.now() + deslocamento.current) : { ok: false as const, motivo: "Não foi possível usar a memória do tablet." };
+    if (!limite.ok) return setTela({ t: "erro", mensagem: limite.motivo });
+    setTela({ t: "lista" });
+  }
+
+  /** Sem internet: sugere a próxima batida pela última guardada hoje no tablet. */
+  async function irParaTipoOffline(func: Funcionario, pin: string) {
+    let ultima: TipoMarcacao | null = null;
+    try {
+      const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: fuso }).format(agora);
+      const doDia = (await lerFila()).filter((i) => i.funcionario === func.id && new Intl.DateTimeFormat("en-CA", { timeZone: fuso }).format(i.instante) === hoje);
+      ultima = doDia.at(-1)?.tipo ?? null;
+    } catch {
+      /* só sugestão */
+    }
+    setTela({ t: "tipo", func, metodo: "nome_foto", pin, proxima: proximaOffline(ultima) });
   }
 
   const fuso = ctx?.filial.fuso ?? "America/Sao_Paulo";
@@ -209,7 +376,12 @@ export function Quiosque() {
           {tela.t !== "descanso" && <span className="ml-auto text-2xl font-bold tabular-nums sm:ml-0 sm:text-3xl">{hora.slice(0, 5)}</span>}
           {offline && (
             <span className="flex items-center gap-2 rounded-full bg-black/25 px-3 py-1 text-base" role="status">
-              <WifiOff className="size-5" aria-hidden="true" /> Sem conexão
+              <WifiOff className="size-5" aria-hidden="true" /> Sem internet
+            </span>
+          )}
+          {pendentes > 0 && (
+            <span className="flex items-center gap-2 rounded-full bg-black/25 px-3 py-1 text-base" role="status" title="Batidas guardadas no tablet, aguardando envio">
+              <CloudUpload className="size-5" aria-hidden="true" /> {pendentes} {pendentes === 1 ? "batida aguardando envio" : "batidas aguardando envio"}
             </span>
           )}
         </header>
@@ -223,7 +395,7 @@ export function Quiosque() {
         {tela.t === "descanso" && ctx && (
           <button
             type="button"
-            onClick={() => setTela(ctx.config.permitir_registro_por_nome ? { t: "escolher" } : { t: "pin" })}
+            onClick={() => void tocarParaRegistrar()}
             className="flex size-full flex-1 cursor-pointer flex-col items-center justify-center gap-6 text-center"
           >
             <span className="text-[clamp(5rem,14vw,11rem)] leading-none font-bold tracking-tight tabular-nums">{hora}</span>
@@ -253,17 +425,18 @@ export function Quiosque() {
 
         {tela.t === "lista" && (
           <TelaLista
+            offline={offline}
             onVoltar={() => setTela({ t: "descanso" })}
             on401={() => setTela({ t: "parear" })}
             onEscolher={(func) =>
-              setTela(ctx?.config.exigir_pin_apos_nome ? { t: "pinNome", func } : { t: "confirmar", func, metodo: "nome_foto" })
+              setTela(offline || ctx?.config.exigir_pin_apos_nome ? { t: "pinNome", func } : { t: "confirmar", func, metodo: "nome_foto" })
             }
           />
         )}
 
         {tela.t === "pinNome" && (
           <Etapa titulo={`${tela.func.nome}, digite seu PIN`} onVoltar={() => setTela({ t: "descanso" })}>
-            <PinSimples onCompleto={(pin) => setTela({ t: "confirmar", func: tela.func, metodo: "nome_foto", pin })} />
+            <PinSimples onCompleto={(pin) => (offline ? void irParaTipoOffline(tela.func, pin) : setTela({ t: "confirmar", func: tela.func, metodo: "nome_foto", pin }))} />
           </Etapa>
         )}
 
@@ -320,9 +493,14 @@ export function Quiosque() {
         {tela.t === "foto" && (
           <Etapa titulo="Olhe para a câmera" onVoltar={() => setTela({ t: "descanso" })}>
             <CameraSelfie
-              onFoto={(foto) => void enviar({ func: tela.func, metodo: tela.metodo, tipo: tela.tipo, pin: tela.pin, foto })}
+              onFoto={(foto) => {
+                const envio = { func: tela.func, metodo: tela.metodo, tipo: tela.tipo, pin: tela.pin, foto };
+                void (offline ? guardarOffline(envio) : enviar(envio));
+              }}
               onFalha={(motivo) =>
-                tela.metodo === "pin"
+                offline
+                  ? setTela({ t: "erro", mensagem: `${motivo} Sem internet a foto é obrigatória.` })
+                  : tela.metodo === "pin"
                   ? void enviar({ func: tela.func, metodo: tela.metodo, tipo: tela.tipo, pin: tela.pin, foto: null })
                   : setTela({ t: "erro", mensagem: `${motivo} Para registrar pelo nome a foto é obrigatória: use seu PIN.` })
               }
@@ -364,6 +542,10 @@ export function Quiosque() {
         )}
 
         {tela.t === "sucesso" && <TelaSucesso comp={tela.comp} semFoto={tela.semFoto} onFechar={() => setTela({ t: "descanso" })} />}
+
+        {tela.t === "sucessoOffline" && (
+          <TelaSucessoOffline nome={tela.nome} tipo={tela.tipo} instante={tela.instante} fuso={fuso} onFechar={() => setTela({ t: "descanso" })} />
+        )}
 
         {tela.t === "erro" && (
           <div className="flex max-w-2xl flex-col items-center gap-8 text-center" role="alert">
@@ -479,10 +661,12 @@ function TelaPin({
 }
 
 function TelaLista({
+  offline,
   onVoltar,
   onEscolher,
   on401,
 }: {
+  offline: boolean;
   onVoltar: () => void;
   onEscolher: (f: Funcionario) => void;
   on401: () => void;
@@ -496,11 +680,14 @@ function TelaLista({
 
   useEffect(() => {
     void (async () => {
+      const salva = async () => (await lerGeral<{ id: string; nome_exibicao: string }[]>("funcionarios").catch(() => undefined)) ?? [];
+      if (offline) return setLista(await salva());
       const r = await api<{ funcionarios: { id: string; nome_exibicao: string }[] }>("funcionarios");
       if (r.status === 401) return cb401.current();
-      setLista(r.dados.funcionarios ?? []);
+      // Sem internet: usa a lista guardada na última conexão.
+      setLista(r.status === 0 ? await salva() : (r.dados.funcionarios ?? []));
     })();
-  }, []);
+  }, [offline]);
 
   const letras = [...new Set((lista ?? []).map((f) => f.nome_exibicao.charAt(0).toUpperCase()))].sort();
   const filtrada = (lista ?? []).filter((f) => !letra || f.nome_exibicao.toUpperCase().startsWith(letra));
@@ -637,6 +824,35 @@ function TelaSucesso({ comp, semFoto, onFechar }: { comp: Comprovante; semFoto: 
         </div>
       </div>
       {semFoto && <p className="text-xl text-[#C2410C]">Registrado sem foto (câmera indisponível).</p>}
+      <span className="text-xl text-slate-500">Toque na tela para voltar</span>
+    </button>
+  );
+}
+
+function TelaSucessoOffline({ nome, tipo, instante, fuso, onFechar }: { nome: string; tipo: TipoMarcacao; instante: number; fuso: string; onFechar: () => void }) {
+  const hora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: fuso }).format(instante);
+  const dia = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: fuso }).format(instante);
+  const horaNum = Number(new Intl.DateTimeFormat("pt-BR", { hour: "numeric", hourCycle: "h23", timeZone: fuso }).format(instante));
+  const { rotulo, cor, icone: Icone } = TIPOS[tipo];
+  return (
+    <button type="button" onClick={onFechar} className="flex w-full max-w-4xl cursor-pointer flex-col items-center gap-8" role="status" aria-live="polite">
+      <div className="flex items-center gap-3 text-3xl font-bold text-[#15803D] sm:gap-4 sm:text-5xl">
+        <CheckCircle2 className="size-12 sm:size-16" aria-hidden="true" /> Ponto guardado
+      </div>
+      <p className="text-center text-2xl sm:text-4xl">
+        {saudacao(horaNum)}, <strong>{nome.split(" ")[0]}</strong>!
+      </p>
+      <div className="flex flex-col items-center gap-4 rounded-3xl bg-white p-6 shadow-md ring-1 ring-slate-200 sm:p-8">
+        <span style={{ backgroundColor: cor }} className="flex items-center gap-2 rounded-2xl px-5 py-3 text-2xl font-bold text-white uppercase sm:gap-3 sm:px-8 sm:py-4 sm:text-4xl">
+          <Icone className="size-8 sm:size-12" aria-hidden="true" /> {rotulo}
+        </span>
+        <span className="text-6xl leading-none font-bold tabular-nums sm:text-[6rem]">{hora}</span>
+        <span className="text-lg text-slate-600 sm:text-2xl">{dia}</span>
+      </div>
+      <p className="flex max-w-2xl items-start gap-3 text-left text-lg text-[#9A3412] sm:text-2xl">
+        <WifiOff className="mt-1 size-7 shrink-0" aria-hidden="true" />
+        Registrada sem internet. O tablet envia sozinho quando a conexão voltar, com esta hora. O comprovante chega depois no Meu ponto.
+      </p>
       <span className="text-xl text-slate-500">Toque na tela para voltar</span>
     </button>
   );

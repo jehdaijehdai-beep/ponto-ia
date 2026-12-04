@@ -30,8 +30,13 @@ export function CelulaBatidas({ batidas, tipo, nome, dia, ajustes = [] }: Props)
               temFoto={!!b.foto_path}
               conferencia={b.conferencias_foto?.status ?? null}
               titulo={`${nome} — ${TIPOS[tipo].rotulo} ${hora} — ${dia}`}
-              detalhes={[`NSR ${b.nsr}`, ROTULO_METODO[b.metodo_identificacao], b.dispositivos?.nome].filter(Boolean).join(" · ")}
+              detalhes={[`NSR ${b.nsr}`, ROTULO_METODO[b.metodo_identificacao], b.dispositivos?.nome, b.offline && "feita sem internet"].filter(Boolean).join(" · ")}
             />
+            {b.offline && (
+              <span className="ml-1 rounded bg-slate-100 px-1 text-[11px] font-semibold text-slate-700" title="Feita no tablet sem internet e enviada depois">
+                sem internet
+              </span>
+            )}
             {st === "aprovado" && <span className="sr-only"> (desconsiderada)</span>}
             {st === "pendente" && <span className="ml-1 rounded bg-orange-50 px-1 text-[11px] font-semibold text-orange-800 no-underline">desconsiderar?</span>}
           </span>

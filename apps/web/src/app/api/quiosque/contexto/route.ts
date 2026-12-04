@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { publicEnv } from "@/lib/env";
+import { chavePublicaOffline } from "@/lib/quiosque/chave-offline";
 import { contextoDoToken, erro, json, obterToken } from "@/lib/quiosque/servidor";
 
 /** Dados do tablet (empresa, filial, marca) + hora do servidor. Também serve de heartbeat. */
@@ -13,5 +14,6 @@ export async function GET(req: NextRequest) {
       ? `${publicEnv.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/branding/${logo.split("/").map(encodeURIComponent).join("/")}`
       : null;
 
-  return json({ ...contexto, marca: { ...contexto.marca, logoUrl }, agora: Date.now() });
+  // chaveOffline: tranca o PIN das batidas feitas sem internet (só o servidor abre).
+  return json({ ...contexto, marca: { ...contexto.marca, logoUrl }, chaveOffline: await chavePublicaOffline(), agora: Date.now() });
 }

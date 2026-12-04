@@ -9,6 +9,7 @@ import {
   MapPin,
   PiggyBank,
   RefreshCw,
+  ShieldAlert,
   Tablet,
   TrendingUp,
   UserCheck,
@@ -68,6 +69,7 @@ export default async function PaginaPainel() {
     saldos,
     { count: atestadosPendentes },
     { count: correcoesPendentes },
+    { count: offlineRecusadas },
   ] = await Promise.all([
     supabase.from("filiais").select("id, nome, fuso, ativo").eq("empresa_id", eid).order("nome"),
     supabase.from("funcionarios").select("id, nome, cargo, filial_id, data_admissao").eq("empresa_id", eid).eq("ativo", true).order("nome").returns<Func[]>(),
@@ -91,6 +93,9 @@ export default async function PaginaPainel() {
       : Promise.resolve({ count: 0 }),
     opera
       ? supabase.from("marcacoes_ajustes_situacao").select("id", { count: "exact", head: true }).eq("empresa_id", eid).eq("status", "pendente")
+      : Promise.resolve({ count: 0 }),
+    opera
+      ? supabase.from("quiosque_offline_recusas").select("id", { count: "exact", head: true }).eq("empresa_id", eid).gte("criado_em", new Date(agora.getTime() - 7 * 86_400_000).toISOString())
       : Promise.resolve({ count: 0 }),
   ]);
 
@@ -160,6 +165,8 @@ export default async function PaginaPainel() {
     });
   if (bancoVencendo.length)
     pendencias.push({ icone: PiggyBank, texto: `${pl(bancoVencendo.length, "pessoa", "pessoas")} com horas do banco vencendo em 30 dias: combine a folga`, href: "/painel/banco-horas" });
+  if (offlineRecusadas)
+    pendencias.push({ icone: ShieldAlert, texto: `${pl(offlineRecusadas, "batida feita sem internet foi recusada", "batidas feitas sem internet foram recusadas")} nos últimos 7 dias`, href: "/painel/tablets#recusadas", grave: true });
   if (tabletsSemSinal) pendencias.push({ icone: Tablet, texto: `${pl(tabletsSemSinal, "tablet", "tablets")} sem sinal há mais de 10 minutos`, href: opera ? "/painel/tablets" : null, grave: true });
   if (semJornada && opera) pendencias.push({ icone: CalendarClock, texto: `${pl(semJornada, "funcionário sem jornada: não entra", "funcionários sem jornada: não entram")} no cálculo`, href: "/painel/funcionarios" });
 
