@@ -1,0 +1,103 @@
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { PortalShell, SemAcessoPortal } from "@/components/portal/shell";
+import { diaNoFuso, formatarDia, MES_REGEX } from "@/lib/batidas";
+import { diasNoMes } from "@/lib/jornada/escala";
+import { formatarMinutos } from "@/lib/jornada/regras";
+import { diasDoMes, formatarSaldo, totaisDoMes, type Marcador } from "@/lib/portal/resumo";
+import { carregarMeuPonto } from "@/lib/portal/servidor";
+
+export const metadata: Metadata = { title: "Meu mês", robots: { index: false } };
+
+const TOM: Record<Marcador["tom"], string> = {
+  neutro: "bg-muted text-foreground",
+  folga: "bg-blue-50 text-blue-900",
+  alerta: "bg-orange-50 text-orange-900",
+  erro: "bg-red-50 text-red-800",
+  ok: "bg-green-50 text-green-800",
+};
+
+function mesVizinho(ano: number, mes: number, delta: number) {
+  const d = new Date(Date.UTC(ano, mes - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+export default async function PaginaMeuMes({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
+  const atual = diaNoFuso(new Date()).slice(0, 7);
+  const { m } = await searchParams;
+  const competencia = m && MES_REGEX.test(m) && m >= "2020-01" && m <= atual ? m : atual;
+  const [ano, mes] = competencia.split("-").map(Number);
+  const ultimo = `${competencia}-${String(diasNoMes(ano, mes)).padStart(2, "0")}`;
+
+  const r = await carregarMeuPonto(`${competencia}-01`, ultimo);
+  if (!r.ok) return <SemAcessoPortal />;
+  const d = r.dados;
+  const hoje = diaNoFuso(new Date(), d.funcionario.fuso);
+  const linhas = diasDoMes(d, ano, mes, hoje);
+  const totais = totaisDoMes(d, hoje);
+  const nomeMes = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(ano, mes - 1, 15)));
+
+  return (
+    <PortalShell empresa={d.funcionario.empresa} slug={d.funcionario.slug} aba="mes">
+      <div className="flex items-center justify-between gap-2">
+        <Link href={`/meu-ponto/mes?m=${mesVizinho(ano, mes, -1)}`} aria-label="Mês anterior" className="inline-flex size-11 items-center justify-center rounded-lg border border-border bg-card hover:bg-muted">
+          <ChevronLeft className="size-5" aria-hidden="true" />
+        </Link>
+        <h1 className="text-xl font-bold first-letter:uppercase">{nomeMes}</h1>
+        {competencia < atual ? (
+          <Link href={`/meu-ponto/mes?m=${mesVizinho(ano, mes, 1)}`} aria-label="Próximo mês" className="inline-flex size-11 items-center justify-center rounded-lg border border-border bg-card hover:bg-muted">
+            <ChevronRight className="size-5" aria-hidden="true" />
+          </Link>
+        ) : (
+          <span className="size-11" aria-hidden="true" />
+        )}
+      </div>
+
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Resumo do mês">
+        {[
+          ["Trabalhado", formatarMinutos(totais.trabalhadoMin)],
+          ["Saldo do mês", formatarSaldo(totais.saldoMin)],
+          ["Horas extras", formatarMinutos(totais.extraMin)],
+          ["Faltas", String(totais.faltas)],
+        ].map(([rotulo, valor]) => (
+          <div key={rotulo} className="rounded-xl border border-border bg-card p-3">
+            <p className="text-xs text-muted-foreground">{rotulo}</p>
+            <p className="text-lg font-bold tabular-nums">{valor}</p>
+          </div>
+        ))}
+      </section>
+      <p className="-mt-2 text-xs text-muted-foreground">O dia de hoje entra no resumo amanhã, quando o dia fecha.</p>
+
+      <ol className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card">
+        {linhas.map((l) => (
+          <li key={l.data} className={`flex flex-col gap-1 px-4 py-3 ${l.data === hoje ? "bg-muted/60" : ""}`}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold first-letter:uppercase">
+                {formatarDia(l.data, { weekday: "short", day: "2-digit" })}
+                {l.data === hoje && <span className="ml-2 text-xs font-normal text-muted-foreground">hoje</span>}
+              </span>
+              <span className="flex items-center gap-2">
+                {l.marcador && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${TOM[l.marcador.tom]}`}>{l.marcador.texto}</span>}
+                {l.saldoMin !== null && l.saldoMin !== 0 && (
+                  <span className={`text-sm font-semibold tabular-nums ${l.saldoMin < 0 ? "text-destructive" : "text-green-700"}`}>{formatarSaldo(l.saldoMin)}</span>
+                )}
+              </span>
+            </div>
+            {l.batidas.length > 0 && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                {l.batidas.map((b) => (
+                  <Link key={b.nsr} href={`/comprovante/${b.hash}`} className="inline-flex min-h-11 items-center rounded px-1 font-medium tabular-nums text-primary hover:underline" aria-label={`Comprovante da batida das ${b.hora}`}>
+                    {b.hora}
+                  </Link>
+                ))}
+                {l.trabalhadoMin !== null && <span className="text-muted-foreground">{formatarMinutos(l.trabalhadoMin)} trabalhadas</span>}
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+      <p className="text-xs text-muted-foreground">Toque num horário para abrir o comprovante oficial da batida.</p>
+    </PortalShell>
+  );
+}

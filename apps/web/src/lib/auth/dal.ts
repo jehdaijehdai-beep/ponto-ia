@@ -34,6 +34,8 @@ export const obterSessao = cache(async () => {
     email: (claims.email as string | undefined) ?? "",
     aal: (claims.aal as string | undefined) ?? "aal1",
     sessaoId: (claims.session_id as string | undefined) ?? null,
+    /** Conta do portal do funcionário ("Meu ponto"): nunca entra no painel. */
+    portal: (claims.app_metadata as { tipo?: unknown } | undefined)?.tipo === "funcionario",
   };
 });
 
@@ -62,6 +64,7 @@ export const minhasEmpresas = cache(async (): Promise<EmpresaDoUsuario[]> => {
  */
 export async function destinoAposLogin(): Promise<string> {
   const sessao = await exigirUsuario();
+  if (sessao.portal) return "/meu-ponto";
   // listFactors consulta o servidor de autenticação (não confia só no cookie).
   const { data: fatores } = await sessao.supabase.auth.mfa.listFactors();
   const temFator = (fatores?.totp?.length ?? 0) > 0;
@@ -77,6 +80,7 @@ export async function destinoAposLogin(): Promise<string> {
 /** Garante usuário + empresa ativa + 2FA quando o perfil exige. */
 export async function exigirPainel() {
   const sessao = await exigirUsuario();
+  if (sessao.portal) redirect("/meu-ponto");
   const empresas = await minhasEmpresas();
   if (empresas.length === 0) redirect("/sem-acesso");
 

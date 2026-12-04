@@ -2,6 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AcessoPortal } from "@/components/funcionarios/acesso-portal";
 import { FotoCadastro } from "@/components/funcionarios/foto-cadastro";
 import { BotaoNovoPin, FormEditarFuncionario } from "@/components/funcionarios/forms";
 import { FormSalario } from "@/components/funcionarios/form-salario";
@@ -39,7 +40,14 @@ export default async function PaginaEditarFuncionario({ params }: { params: Prom
     carregarRemuneracoes(supabase, empresa.empresa_id, f.id),
   ]);
   const salarioAtual = salarioVigente(salarios, hoje);
-  const { data: whatsappMascarado } = await supabase.rpc("whatsapp_funcionario_mascarado", { p_funcionario: f.id });
+  const [{ data: whatsappMascarado }, { data: portal }] = await Promise.all([
+    supabase.rpc("whatsapp_funcionario_mascarado", { p_funcionario: f.id }),
+    supabase
+      .rpc("portal_situacao", { p_funcionario: f.id })
+      .maybeSingle<{ tem_conta: boolean; ativo: boolean; ultimo_acesso_em: string | null; convite_expira_em: string | null }>(),
+  ]);
+  const dataHora = (iso: string | null) =>
+    iso ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(iso)) : null;
   const atual = jornadaVigente(jornadas, hoje) ?? jornadas[jornadas.length - 1] ?? null;
   const brData = (iso: string) => iso.split("-").reverse().join("/");
 
@@ -136,6 +144,26 @@ export default async function PaginaEditarFuncionario({ params }: { params: Prom
             mascarado={(whatsappMascarado as string | null) ?? null}
             desde={f.whatsapp_optin_em ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(f.whatsapp_optin_em)) : null}
           />
+        </section>
+        <section className="rounded-xl border border-border bg-card p-5" aria-labelledby="titulo-portal">
+          <h2 id="titulo-portal" className="mb-1 font-semibold">Acesso ao Meu ponto</h2>
+          <p className="mb-4 text-sm text-muted-foreground">
+            Pelo celular, o funcionário vê as próprias batidas, os comprovantes, o banco de horas e as próximas folgas. Ele entra com o CPF e uma senha que ele mesmo cria pelo link.
+          </p>
+          {f.ativo ? (
+            <AcessoPortal
+              funcionarioId={f.id}
+              temWhatsapp={!!whatsappMascarado && !!f.whatsapp_optin_em}
+              situacao={{
+                temConta: !!portal?.tem_conta,
+                ativo: portal?.ativo ?? true,
+                ultimoAcesso: dataHora(portal?.ultimo_acesso_em ?? null),
+                linkValidoAte: dataHora(portal?.convite_expira_em ?? null),
+              }}
+            />
+          ) : (
+            <p className="text-sm">Funcionário inativo não acessa o portal.</p>
+          )}
         </section>
         <section className="rounded-xl border border-border bg-card p-5" aria-labelledby="titulo-foto">
           <h2 id="titulo-foto" className="mb-1 font-semibold">Foto de cadastro e consentimento (LGPD)</h2>

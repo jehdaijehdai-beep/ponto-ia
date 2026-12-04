@@ -67,9 +67,14 @@ export async function proxy(request: NextRequest) {
   const logado = !!data?.claims?.sub;
 
   const { pathname } = request.nextUrl;
-  if (!logado && ROTAS_PROTEGIDAS.some((r) => pathname === r || pathname.startsWith(`${r}/`))) {
+  // Portal do funcionário: tudo em /meu-ponto exige login, menos a entrada e o link de primeiro acesso.
+  const portalProtegido =
+    (pathname === "/meu-ponto" || pathname.startsWith("/meu-ponto/")) &&
+    !pathname.startsWith("/meu-ponto/entrar") &&
+    !pathname.startsWith("/meu-ponto/primeiro-acesso/");
+  if (!logado && (portalProtegido || ROTAS_PROTEGIDAS.some((r) => pathname === r || pathname.startsWith(`${r}/`)))) {
     const url = request.nextUrl.clone();
-    url.pathname = "/login";
+    url.pathname = portalProtegido ? "/meu-ponto/entrar" : "/login";
     url.search = "";
     const redirect = NextResponse.redirect(url);
     response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
