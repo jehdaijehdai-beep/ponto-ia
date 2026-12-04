@@ -2,6 +2,7 @@ import { PiggyBank } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BotaoRecalcularEmpresa } from "@/components/banco-horas/botao-recalcular";
+import { TabelaDados } from "@/components/ui/tabela-dados";
 import { exigirPainel } from "@/lib/auth/dal";
 import { diaNoFuso, formatarDia, somarDias } from "@/lib/batidas";
 import { formatarMinutos } from "@/lib/jornada/regras";
@@ -87,44 +88,38 @@ export default async function PaginaBancoHoras() {
         </div>
       </section>
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-card">
-        <table className="w-full text-left text-sm">
-          <caption className="sr-only">Saldo do banco de horas por funcionário</caption>
-          <thead className="border-b border-border bg-muted/50">
-            <tr>
-              <th scope="col" className="px-3 py-3 font-medium text-muted-foreground sm:px-4">Funcionário</th>
-              <th scope="col" className="hidden px-3 py-3 text-right font-medium text-muted-foreground sm:table-cell">Até 15/12/2026</th>
-              <th scope="col" className="hidden px-3 py-3 text-right font-medium text-muted-foreground sm:table-cell">Desde 16/12/2026</th>
-              <th scope="col" className="hidden px-3 py-3 text-right font-medium text-muted-foreground md:table-cell">Vence em 30 dias</th>
-              <th scope="col" className="px-3 py-3 text-right font-medium text-muted-foreground sm:px-4">Saldo</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {linhas.map((l) => (
-              <tr key={l.id}>
-                <th scope="row" className="px-3 py-2.5 text-left font-normal sm:px-4">
-                  <Link href={`/painel/banco-horas/${l.id}`} className="font-semibold hover:underline">
-                    {l.nome}
-                  </Link>
-                  <span className="block text-xs text-muted-foreground">{[l.cargo, l.filiais?.nome].filter(Boolean).join(" · ")}</span>
-                </th>
-                <td className="hidden px-3 py-2.5 text-right sm:table-cell">
-                  <Valor v={l.s.saldo_antigo_min} />
-                </td>
-                <td className="hidden px-3 py-2.5 text-right sm:table-cell">
-                  <Valor v={l.s.saldo_novo_min} />
-                </td>
-                <td className="hidden px-3 py-2.5 text-right tabular-nums md:table-cell">
-                  <span className={l.s.a_vencer_30d_min > 0 ? "font-semibold text-orange-800" : "text-muted-foreground"}>{formatarMinutos(l.s.a_vencer_30d_min)}</span>
-                </td>
-                <td className="px-3 py-2.5 text-right sm:px-4">
-                  <Valor v={l.s.saldo_total_min} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <TabelaDados
+        legenda="Saldo do banco de horas por funcionário"
+        arquivo="banco-de-horas"
+        formatos={{ antigo: "minutos", novo: "minutos", vencer: "minutos", saldo: "minutos" }}
+        colunas={[
+          { id: "funcionario", titulo: "Funcionário" },
+          { id: "antigo", titulo: "Até 15/12/2026", numero: true, classe: "hidden sm:table-cell" },
+          { id: "novo", titulo: "Desde 16/12/2026", numero: true, classe: "hidden sm:table-cell" },
+          { id: "vencer", titulo: "Vence em 30 dias", numero: true, classe: "hidden md:table-cell" },
+          { id: "saldo", titulo: "Saldo", numero: true },
+        ]}
+        linhas={linhas.map((l) => ({
+          chave: l.id,
+          busca: [l.nome, l.cargo, l.filiais?.nome].filter(Boolean).join(" "),
+          valores: { funcionario: l.nome, antigo: l.s.saldo_antigo_min, novo: l.s.saldo_novo_min, vencer: l.s.a_vencer_30d_min, saldo: l.s.saldo_total_min },
+          celulas: [
+            <>
+              <Link href={`/painel/banco-horas/${l.id}`} className="font-semibold hover:underline">
+                {l.nome}
+              </Link>
+              <span className="block text-xs text-muted-foreground">{[l.cargo, l.filiais?.nome].filter(Boolean).join(" · ")}</span>
+            </>,
+            <Valor key="a" v={l.s.saldo_antigo_min} />,
+            <Valor key="n" v={l.s.saldo_novo_min} />,
+            <span key="v" className={l.s.a_vencer_30d_min > 0 ? "font-semibold text-orange-800" : "text-muted-foreground"}>
+              {formatarMinutos(l.s.a_vencer_30d_min)}
+            </span>,
+            <Valor key="s" v={l.s.saldo_total_min} />,
+          ],
+        }))}
+        vazio="Nenhum funcionário ativo."
+      />
       <p className="text-xs text-muted-foreground">
         Só entram dias encerrados, a partir do início do cálculo da empresa e da admissão de cada um, de funcionários com jornada cadastrada. O saldo de antes de 16/12/2026 fica separado, como pede a Portaria MTE 2.041/2026. Confira com o contador antes de pagar ou descontar.
       </p>

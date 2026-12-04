@@ -125,7 +125,14 @@ Cada etapa segue o mesmo processo: implementar, testar, fazer commit e publicar 
    - a mesma função (`lib/jornada/horas-mes.ts`) monta os números da tela Horas do mês, da pasta e do Meu ponto. O banco de horas e o fechamento leem o mesmo cálculo;
    - links cruzados: o saldo abre o extrato do banco, o nome e as extras abrem a pasta, e o banco de horas explica a diferença e leva para Horas do mês;
    - DSR com as duas contas (opção nas regras); dias com batida faltando ficam fora da conta e aparecem destacados.
-4. **Etapa 4: redesign profissional** (D1 a D9). Menu lateral, cores neutras, componentes padrão, funcionário em abas, tabelas e celular.
+4. **Etapa 4: redesign profissional** (D1 a D9). Menu lateral, cores neutras, componentes padrão, funcionário em abas, tabelas e celular. **Concluída em 04/12/2026:**
+   - cores da logo do Ponto.IA no painel; a cor da empresa ficou no login, no tablet e no Meu ponto (D2);
+   - menu lateral fixo agrupado (Dia a dia, Horas, Pessoas, Configurações); no celular, gaveta e 4 atalhos embaixo (D1);
+   - cadastro do funcionário em 6 abas pelo endereço (`?aba=`). Cada aba carrega só o que mostra: a foto do rosto só abre (e só fica registrada no log da LGPD) na aba Foto (D5);
+   - tabela padrão com busca sem acento, ordenação por coluna e "Baixar planilha" (CSV que abre no Excel), em Horas do mês e Banco de horas (D6);
+   - fechamento em lista única, com o status de cada mês marcado na lateral (D7);
+   - selo "Sem jornada" em Funcionários e link direto para cadastrar a jornada em Horas do mês (D8);
+   - fica para a Etapa 5: a Central do dia na Visão geral (D3), junto com os indicadores.
 5. **Etapa 5: Fase 5 e IA.** Central do dia, rankings, indicadores e, se você aprovar, os recursos de IA.
 
 ## 7. Decisões que dependem de você

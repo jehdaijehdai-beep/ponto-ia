@@ -89,7 +89,7 @@ export default async function PaginaAdequacao() {
                 <Situacao rotulo="16/12/2026 (42h)" curto="42h" r={l.r42} />
                 <Situacao rotulo="16/12/2027 (40h)" curto="40h" r={l.r40} />
                 <Link
-                  href={`/painel/funcionarios/${l.id}#titulo-jornada`}
+                  href={`/painel/funcionarios/${l.id}?aba=jornada`}
                   className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium hover:bg-muted"
                 >
                   <Pencil className="size-4" aria-hidden="true" /> {l.r42 ? "Ajustar jornada" : "Cadastrar jornada"}

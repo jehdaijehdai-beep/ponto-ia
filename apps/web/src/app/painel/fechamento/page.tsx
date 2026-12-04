@@ -63,7 +63,7 @@ export default async function PaginaFechamento() {
         </div>
       </div>
 
-      <ul className="flex flex-col gap-3">
+      <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
         {visiveis.map((m) => {
           const nome = nomeCompetencia(m);
           const f = porMes.get(m);
@@ -84,10 +84,14 @@ export default async function PaginaFechamento() {
             })(),
           ];
           return (
-            <li key={m} className="rounded-xl border border-border bg-card p-4">
+            <li key={m} className="relative py-4 pr-4 pl-6">
+              <span
+                className={`absolute inset-y-4 left-0 w-1 rounded-r-full ${f?.status === "fechado" ? "bg-green-700" : emAndamento ? "bg-border" : "bg-orange-600"}`}
+                aria-hidden="true"
+              />
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h2 className="font-semibold">{nome}</h2>
+                  <h2 className="font-semibold first-letter:uppercase">{nome}</h2>
                   <p className="text-sm text-muted-foreground">
                     {emAndamento
                       ? "Mês em andamento — fecha depois do último dia."

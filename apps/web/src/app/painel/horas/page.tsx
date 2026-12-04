@@ -1,6 +1,7 @@
 import { AlertTriangle, Calculator, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { TabelaDados } from "@/components/ui/tabela-dados";
 import { exigirPainel, VEEM_RELATORIOS } from "@/lib/auth/dal";
 import { diaNoFuso, formatarDia, MES_REGEX } from "@/lib/batidas";
 import { feriadosDaFilial } from "@/lib/jornada/calendario";
@@ -33,7 +34,7 @@ export default async function PaginaHorasDoMes({ searchParams }: { searchParams:
   const primeiro = `${mes}-01`;
   const ultimo = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).toISOString().slice(0, 10);
 
-  const [{ data: funcs }, { data: dias }, saldos, regras, feriados, salarios, { data: lancs }] = await Promise.all([
+  const [{ data: funcs }, { data: dias }, saldos, regras, feriados, salarios, { data: lancs }, { data: comJornada }] = await Promise.all([
     supabase.from("funcionarios").select("id, nome, cargo, filial_id, filiais(nome)").eq("empresa_id", empresa.empresa_id).eq("ativo", true).order("nome"),
     supabase
       .from("apuracao_diaria")
@@ -49,7 +50,10 @@ export default async function PaginaHorasDoMes({ searchParams }: { searchParams:
     veValores
       ? supabase.from("banco_horas_lancamentos").select("funcionario_id, data, minutos, tipo").eq("empresa_id", empresa.empresa_id).in("tipo", ["vencimento", "pagamento"]).gte("data", primeiro).lte("data", ultimo)
       : Promise.resolve({ data: [] as { funcionario_id: string; data: string; minutos: number; tipo: string }[] }),
+    supabase.from("jornadas_funcionario").select("funcionario_id").eq("empresa_id", empresa.empresa_id).lte("vigente_desde", ultimo),
   ]);
+  const temJornada = new Set((comJornada ?? []).map((j) => j.funcionario_id as string));
+  const podeCadastrar = ["dono", "admin", "rh"].includes(empresa.perfil);
 
   const banco = regras.destino_saldo === "banco";
   const linhas = ((funcs ?? []) as unknown as { id: string; nome: string; cargo: string | null; filial_id: string; filiais: { nome: string } | null }[]).map((f) => {
@@ -127,6 +131,20 @@ export default async function PaginaHorasDoMes({ searchParams }: { searchParams:
         )}
       </section>
 
+      {linhas.length > 0 && !linhas.some((l) => temJornada.has(l.id)) && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-border bg-card px-4 py-5" role="status">
+          <Calculator className="size-6 shrink-0 text-primary" aria-hidden="true" />
+          <p className="min-w-0 flex-1">
+            <strong>Nenhum funcionário tem jornada cadastrada.</strong> Sem a jornada não dá para saber o que é hora extra, atraso ou falta: cadastre os horários de cada um.
+          </p>
+          {podeCadastrar && (
+            <Link href="/painel/funcionarios" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-on-primary hover:brightness-110">
+              Ir para Funcionários
+            </Link>
+          )}
+        </div>
+      )}
+
       <p className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm">
         <span className="font-semibold">A conta da empresa:</span> <span className="tabular-nums">{fraseDaConta(total)}</span>
         {banco && " — que entrou no banco de horas."}
@@ -141,7 +159,7 @@ export default async function PaginaHorasDoMes({ searchParams }: { searchParams:
             {semSalario.map((l, i) => (
               <span key={l.id}>
                 {i > 0 && ", "}
-                <Link href={`/painel/funcionarios/${l.id}#titulo-salario`} className="font-semibold underline">
+                <Link href={`/painel/funcionarios/${l.id}?aba=salario`} className="font-semibold underline">
                   {l.nome}
                 </Link>
               </span>
@@ -151,87 +169,104 @@ export default async function PaginaHorasDoMes({ searchParams }: { searchParams:
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-card">
-        <table className="w-full text-left text-sm">
-          <caption className="sr-only">Horas de cada funcionário em {nomeMes}</caption>
-          <thead className="border-b border-border bg-muted/50">
-            <tr>
-              <th scope="col" className="px-3 py-3 font-medium text-muted-foreground sm:px-4">Funcionário</th>
-              <th scope="col" className="hidden px-2 py-3 text-right font-medium text-muted-foreground md:table-cell">Trabalhadas</th>
-              <th scope="col" className="px-2 py-3 text-right font-medium text-muted-foreground">Extras</th>
-              <th scope="col" className="hidden px-2 py-3 text-right font-medium text-muted-foreground sm:table-cell">Atrasos</th>
-              <th scope="col" className="hidden px-2 py-3 text-right font-medium text-muted-foreground sm:table-cell">Faltas</th>
-              <th scope="col" className="px-2 py-3 text-right font-medium text-muted-foreground">Saldo do mês</th>
-              {banco && <th scope="col" className="hidden px-2 py-3 text-right font-medium text-muted-foreground lg:table-cell">Banco acumulado</th>}
-              {veValores && <th scope="col" className="hidden px-3 py-3 text-right font-medium text-muted-foreground sm:table-cell sm:px-4">Na folha</th>}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {linhas.map((l) => {
-              const pasta = `/painel/batidas/funcionario/${l.id}?mes=${mes}`;
-              return (
-                <tr key={l.id} className="align-top">
-                  <th scope="row" className="px-3 py-2.5 text-left font-normal sm:px-4">
-                    <Link href={pasta} className="font-semibold hover:underline">
-                      {l.nome}
+      <TabelaDados
+        legenda={`Horas de cada funcionário em ${nomeMes}`}
+        arquivo={`horas-do-mes-${mes}`}
+        formatos={{ trabalhadas: "minutos", previstas: "minutos", extras: "minutos", atrasos: "minutos", faltas: "minutos", saldo: "minutos", banco: "minutos" }}
+        colunas={[
+          { id: "funcionario", titulo: "Funcionário" },
+          { id: "trabalhadas", titulo: "Trabalhadas", numero: true, classe: "hidden md:table-cell" },
+          { id: "extras", titulo: "Extras", numero: true },
+          { id: "atrasos", titulo: "Atrasos", numero: true, classe: "hidden sm:table-cell" },
+          { id: "faltas", titulo: "Faltas", numero: true, classe: "hidden sm:table-cell" },
+          { id: "saldo", titulo: "Saldo do mês", numero: true },
+          ...(banco ? [{ id: "banco", titulo: "Banco acumulado", numero: true, classe: "hidden lg:table-cell" }] : []),
+          ...(veValores ? [{ id: "folha", titulo: "Na folha (R$)", numero: true, classe: "hidden sm:table-cell" }] : []),
+        ]}
+        linhas={linhas.map((l) => {
+          const pasta = `/painel/batidas/funcionario/${l.id}?mes=${mes}`;
+          const extras = l.h.extraMin + l.h.extraRepousoMin;
+          return {
+            chave: l.id,
+            busca: [l.nome, l.cargo, l.filiais?.nome].filter(Boolean).join(" "),
+            valores: {
+              funcionario: l.nome,
+              trabalhadas: l.h.trabalhadoMin,
+              previstas: l.h.previstoMin,
+              extras,
+              atrasos: -l.h.atrasoMin,
+              faltas: -(l.h.faltaMin + l.h.folgaBancoMin),
+              saldo: l.h.saldoMin,
+              banco: l.bancoTotal,
+              folha: l.c ? l.c.valorFolha : "",
+            },
+            celulas: [
+              <>
+                <Link href={pasta} className="font-semibold hover:underline">
+                  {l.nome}
+                </Link>
+                <span className="block text-xs text-muted-foreground">{[l.cargo, l.filiais?.nome].filter(Boolean).join(" · ")}</span>
+                {l.temDados ? (
+                  <span className="block text-xs text-muted-foreground tabular-nums">{fraseDaConta(l.h)}</span>
+                ) : !temJornada.has(l.id) ? (
+                  podeCadastrar ? (
+                    <Link href={`/painel/funcionarios/${l.id}?aba=jornada`} className="block text-xs font-medium text-orange-800 underline">
+                      Sem jornada: cadastre para entrar no cálculo
                     </Link>
-                    <span className="block text-xs text-muted-foreground">{[l.cargo, l.filiais?.nome].filter(Boolean).join(" · ")}</span>
-                    {l.temDados ? (
-                      <span className="block text-xs text-muted-foreground tabular-nums">{fraseDaConta(l.h)}</span>
-                    ) : (
-                      <span className="block text-xs text-muted-foreground">Sem cálculo neste mês (sem jornada ou antes do início).</span>
-                    )}
-                    {l.h.diasIncompletos > 0 && (
-                      <Link href={pasta} className="block text-xs font-medium text-orange-800 underline">
-                        {l.h.diasIncompletos} dia(s) com batida faltando
-                      </Link>
-                    )}
-                  </th>
-                  <td className="hidden px-2 py-2.5 text-right tabular-nums md:table-cell">
-                    {formatarMinutos(l.h.trabalhadoMin)}
-                    <span className="block text-xs text-muted-foreground">de {formatarMinutos(l.h.previstoMin)}</span>
-                  </td>
-                  <td className="px-2 py-2.5 text-right tabular-nums">
-                    <Link href={pasta} className="hover:underline" aria-label={`Extras de ${l.nome}: ver os dias`}>
-                      {l.h.extraMin + l.h.extraRepousoMin ? `+${formatarMinutos(l.h.extraMin + l.h.extraRepousoMin)}` : "0h00"}
-                    </Link>
-                    {l.h.extraRepousoMin > 0 && <span className="block text-xs text-muted-foreground">{formatarMinutos(l.h.extraRepousoMin)} folga/feriado</span>}
-                  </td>
-                  <td className="hidden px-2 py-2.5 text-right tabular-nums sm:table-cell">
-                    {l.h.atrasoMin ? `−${formatarMinutos(l.h.atrasoMin)}` : "0h00"}
-                    {l.h.diasComAtraso > 0 && <span className="block text-xs text-muted-foreground">{l.h.diasComAtraso} dia(s)</span>}
-                  </td>
-                  <td className="hidden px-2 py-2.5 text-right tabular-nums sm:table-cell">
-                    {l.h.faltaMin + l.h.folgaBancoMin ? `−${formatarMinutos(l.h.faltaMin + l.h.folgaBancoMin)}` : "0h00"}
-                    {(l.h.faltas > 0 || l.h.folgaBancoMin > 0) && (
-                      <span className="block text-xs text-muted-foreground">
-                        {[l.h.faltas ? `${l.h.faltas} falta(s)` : "", l.h.folgaBancoMin ? `${formatarMinutos(l.h.folgaBancoMin)} folga do banco` : ""].filter(Boolean).join(" · ")}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-2 py-2.5 text-right">
-                    {banco ? (
-                      <Link href={`/painel/banco-horas/${l.id}?mes=${mes}`} className={`font-semibold tabular-nums hover:underline ${corSaldo(l.h.saldoMin)}`} aria-label={`Saldo do mês de ${l.nome}: abrir o extrato do banco`}>
-                        {comSinal(l.h.saldoMin)}
-                      </Link>
-                    ) : (
-                      <span className={`font-semibold tabular-nums ${corSaldo(l.h.saldoMin)}`}>{comSinal(l.h.saldoMin)}</span>
-                    )}
-                  </td>
-                  {banco && (
-                    <td className="hidden px-2 py-2.5 text-right lg:table-cell">
-                      <Link href={`/painel/banco-horas/${l.id}`} className={`tabular-nums hover:underline ${corSaldo(l.bancoTotal)}`}>
-                        {comSinal(l.bancoTotal)}
-                      </Link>
-                    </td>
-                  )}
-                  {veValores && <td className="hidden px-3 py-2.5 text-right font-semibold tabular-nums sm:table-cell sm:px-4">{l.c ? formatarReais(l.c.valorFolha) : "—"}</td>}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                  ) : (
+                    <span className="block text-xs text-orange-800">Sem jornada cadastrada (fora do cálculo)</span>
+                  )
+                ) : (
+                  <span className="block text-xs text-muted-foreground">Sem cálculo neste mês (antes do início do cálculo ou da admissão).</span>
+                )}
+                {l.h.diasIncompletos > 0 && (
+                  <Link href={pasta} className="block text-xs font-medium text-orange-800 underline">
+                    {l.h.diasIncompletos} dia(s) com batida faltando
+                  </Link>
+                )}
+              </>,
+              <>
+                {formatarMinutos(l.h.trabalhadoMin)}
+                <span className="block text-xs text-muted-foreground">de {formatarMinutos(l.h.previstoMin)}</span>
+              </>,
+              <>
+                <Link href={pasta} className="hover:underline" aria-label={`Extras de ${l.nome}: ver os dias`}>
+                  {extras ? `+${formatarMinutos(extras)}` : "0h00"}
+                </Link>
+                {l.h.extraRepousoMin > 0 && <span className="block text-xs text-muted-foreground">{formatarMinutos(l.h.extraRepousoMin)} folga/feriado</span>}
+              </>,
+              <>
+                {l.h.atrasoMin ? `−${formatarMinutos(l.h.atrasoMin)}` : "0h00"}
+                {l.h.diasComAtraso > 0 && <span className="block text-xs text-muted-foreground">{l.h.diasComAtraso} dia(s)</span>}
+              </>,
+              <>
+                {l.h.faltaMin + l.h.folgaBancoMin ? `−${formatarMinutos(l.h.faltaMin + l.h.folgaBancoMin)}` : "0h00"}
+                {(l.h.faltas > 0 || l.h.folgaBancoMin > 0) && (
+                  <span className="block text-xs text-muted-foreground">
+                    {[l.h.faltas ? `${l.h.faltas} falta(s)` : "", l.h.folgaBancoMin ? `${formatarMinutos(l.h.folgaBancoMin)} folga do banco` : ""].filter(Boolean).join(" · ")}
+                  </span>
+                )}
+              </>,
+              banco ? (
+                <Link href={`/painel/banco-horas/${l.id}?mes=${mes}`} className={`font-semibold hover:underline ${corSaldo(l.h.saldoMin)}`} aria-label={`Saldo do mês de ${l.nome}: abrir o extrato do banco`}>
+                  {comSinal(l.h.saldoMin)}
+                </Link>
+              ) : (
+                <span className={`font-semibold ${corSaldo(l.h.saldoMin)}`}>{comSinal(l.h.saldoMin)}</span>
+              ),
+              ...(banco
+                ? [
+                    <Link key="b" href={`/painel/banco-horas/${l.id}`} className={`hover:underline ${corSaldo(l.bancoTotal)}`}>
+                      {comSinal(l.bancoTotal)}
+                    </Link>,
+                  ]
+                : []),
+              ...(veValores ? [<span key="r" className="font-semibold">{l.c ? formatarReais(l.c.valorFolha) : "—"}</span>] : []),
+            ],
+          };
+        })}
+        vazio="Nenhum funcionário ativo."
+      />
 
       {veValores && (
         <section aria-labelledby="t-valores" className="rounded-xl border border-border bg-card p-4">

@@ -277,7 +277,7 @@ export default async function PastaFuncionario({
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-orange-700/30 bg-orange-50 px-4 py-3 text-orange-900" role="status">
           <AlertTriangle className="size-5 shrink-0" aria-hidden="true" />
           <p className="flex-1">Cadastre a jornada deste funcionário para ver horas trabalhadas, extras, atrasos e faltas.</p>
-          <Link href={`/painel/funcionarios/${f.id}#titulo-jornada`} className="inline-flex min-h-11 items-center rounded-lg border border-orange-700/40 bg-white px-3 text-sm font-semibold hover:bg-orange-100">
+          <Link href={`/painel/funcionarios/${f.id}?aba=jornada`} className="inline-flex min-h-11 items-center rounded-lg border border-orange-700/40 bg-white px-3 text-sm font-semibold hover:bg-orange-100">
             Cadastrar jornada
           </Link>
         </div>

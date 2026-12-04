@@ -1,4 +1,4 @@
-import { Pencil, UserX } from "lucide-react";
+import { CalendarX2, Pencil, UserX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { FormCadastroFuncionario } from "@/components/funcionarios/forms";
@@ -10,7 +10,7 @@ export default async function PaginaFuncionarios() {
   const { supabase, empresa } = await exigirPerfil(OPERAM);
   const podeCadastrar = ["dono", "admin", "rh"].includes(empresa.perfil);
 
-  const [{ data: funcionarios }, { data: filiais }] = await Promise.all([
+  const [{ data: funcionarios }, { data: filiais }, { data: jornadas }] = await Promise.all([
     supabase
       .from("funcionarios")
       .select("id, nome, cpf_mascarado, cargo, departamento, filial_id, ativo, pin_definido_em")
@@ -18,7 +18,19 @@ export default async function PaginaFuncionarios() {
       .order("ativo", { ascending: false })
       .order("nome"),
     supabase.from("filiais").select("id, nome").eq("empresa_id", empresa.empresa_id).eq("ativo", true).order("nome"),
+    supabase.from("jornadas_funcionario").select("funcionario_id").eq("empresa_id", empresa.empresa_id),
   ]);
+  const comJornada = new Set((jornadas ?? []).map((j) => j.funcionario_id as string));
+  const SemJornada = ({ id }: { id: string }) =>
+    podeCadastrar ? (
+      <Link href={`/painel/funcionarios/${id}?aba=jornada`} className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 font-sans text-xs font-semibold text-orange-900 hover:underline">
+        <CalendarX2 className="size-3" aria-hidden="true" /> Sem jornada
+      </Link>
+    ) : (
+      <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 font-sans text-xs font-semibold text-orange-900">
+        <CalendarX2 className="size-3" aria-hidden="true" /> Sem jornada
+      </span>
+    );
   const nomeFilial = new Map((filiais ?? []).map((f) => [f.id, f.nome]));
 
   return (
@@ -28,7 +40,13 @@ export default async function PaginaFuncionarios() {
           <h1 id="titulo-func" className="text-2xl font-bold tracking-tight">
             Funcionários
           </h1>
-          <p className="mt-1 text-muted-foreground">{funcionarios?.length ?? 0} cadastrado(s) nas filiais que você acompanha.</p>
+          <p className="mt-1 text-muted-foreground">
+            {funcionarios?.length ?? 0} cadastrado(s) nas filiais que você acompanha.
+            {(() => {
+              const sem = (funcionarios ?? []).filter((f) => f.ativo && !comJornada.has(f.id)).length;
+              return sem ? <span className="text-orange-900"> {sem} sem jornada: eles ficam fora do cálculo de horas até ter os horários cadastrados.</span> : null;
+            })()}
+          </p>
         </div>
         {/* Celular: cartões */}
         <ul className="flex flex-col gap-3 md:hidden">
@@ -41,6 +59,7 @@ export default async function PaginaFuncionarios() {
                 </p>
                 <p className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-xs text-muted-foreground">
                   {f.cpf_mascarado}
+                  {f.ativo && !comJornada.has(f.id) && <SemJornada id={f.id} />}
                   {!f.ativo && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 font-sans font-semibold">
                       <UserX className="size-3" aria-hidden="true" /> Desligado
@@ -80,6 +99,11 @@ export default async function PaginaFuncionarios() {
                 <tr key={f.id} className={f.ativo ? "" : "opacity-60"}>
                   <td className="px-4 py-3 font-semibold">
                     {f.nome}
+                    {f.ativo && !comJornada.has(f.id) && (
+                      <span className="ml-2">
+                        <SemJornada id={f.id} />
+                      </span>
+                    )}
                     {!f.ativo && (
                       <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-semibold">
                         <UserX className="size-3" aria-hidden="true" /> Desligado
