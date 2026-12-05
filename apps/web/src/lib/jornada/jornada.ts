@@ -51,15 +51,54 @@ export function minutosDoDia(d: DiaJornada): number {
 
 export const minutosPorDia = (dias: Dias) => dias.map(minutosDoDia);
 
-/** Problemas de preenchimento (para avisar antes de salvar). Lista vazia = ok. */
+/**
+ * Arruma o jeito comum de preencher um dia SEM intervalo:
+ *  - entrada 08:00, "saída intervalo" 14:30 e o resto vazio ou 00:00 → entrada 08:00, saída 14:30;
+ *  - saída e volta do intervalo iguais (ex.: 00:00 e 00:00) → sem intervalo.
+ * Campos vazios viram null. Não mexe em dias já preenchidos do jeito certo.
+ */
+export function normalizarDia(d: DiaJornada): DiaJornada {
+  if (!d) return null;
+  const vazio = (h: string | null | undefined) => !h || h === "00:00";
+  let si = d.saida_intervalo || null;
+  let vi = d.volta_intervalo || null;
+  let saida = d.saida || "";
+  if (si && vazio(vi) && vazio(saida) && si !== d.entrada) {
+    saida = si;
+    si = null;
+    vi = null;
+  }
+  if (si && vi && si === vi) {
+    si = null;
+    vi = null;
+  }
+  return { entrada: d.entrada, saida_intervalo: si, volta_intervalo: vi, saida };
+}
+export const normalizarDias = (dias: Dias): Dias => dias.map(normalizarDia);
+
+/**
+ * Problemas de preenchimento (para avisar antes de salvar). Lista vazia = ok.
+ * Mesmas regras do banco (private.jornada_dias_validos): o que passa aqui, o banco aceita.
+ */
 export function problemasDeHorario(dias: Dias): string[] {
   const nomes = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"];
   const problemas: string[] = [];
   dias.forEach((d, i) => {
     if (!d) return;
-    if (!horaValida(d.entrada) || !horaValida(d.saida)) problemas.push(`Preencha a entrada e a saída de ${nomes[i]}.`);
-    else if (horaValida(d.saida_intervalo) !== horaValida(d.volta_intervalo))
-      problemas.push(`Preencha a saída e a volta do intervalo de ${nomes[i]} (ou deixe as duas em branco).`);
+    if (!horaValida(d.entrada) || !horaValida(d.saida)) return void problemas.push(`Preencha a entrada e a saída de ${nomes[i]}.`);
+    const temSi = horaValida(d.saida_intervalo);
+    const temVi = horaValida(d.volta_intervalo);
+    if (temSi !== temVi) return void problemas.push(`Preencha a saída e a volta do intervalo de ${nomes[i]} (ou deixe as duas em branco).`);
+    if (!temSi) return;
+    const e = horaParaMinutos(d.entrada);
+    let s = horaParaMinutos(d.saida);
+    if (s <= e) s += 1440; // passa da meia-noite
+    let si = horaParaMinutos(d.saida_intervalo!);
+    let vi = horaParaMinutos(d.volta_intervalo!);
+    if (si < e) si += 1440;
+    if (vi < si) vi += 1440;
+    if (!(e < si && si < vi && vi < s))
+      problemas.push(`O intervalo de ${nomes[i]} precisa ficar entre a entrada e a saída. Dia sem intervalo: deixe o intervalo em branco.`);
   });
   return problemas;
 }

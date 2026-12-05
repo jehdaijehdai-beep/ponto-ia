@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { salvarJornada, type EstadoJornada } from "@/app/painel/jornada/actions";
 import { Aviso } from "@/components/ui/aviso";
 import { Botao } from "@/components/ui/botao";
-import { cargaSemanal, MODELOS, minutosPorDia, NOMES_DIAS, problemasDeHorario, ROTULO_TIPO, type Dias, type TipoJornada } from "@/lib/jornada/jornada";
+import { cargaSemanal, MODELOS, minutosPorDia, NOMES_DIAS, normalizarDias, problemasDeHorario, ROTULO_TIPO, type Dias, type TipoJornada } from "@/lib/jornada/jornada";
 import { formatarMinutos, MARCOS } from "@/lib/jornada/regras";
 import { verificarSemana } from "@/lib/jornada/verificador";
 import { ResultadoVerificacaoView } from "./resultado-verificacao";
@@ -14,27 +14,32 @@ type Props = {
   inicial: { tipo: TipoJornada; dias: Dias } | null;
   regras: { norma_coletiva_8h24: boolean; regime_compensatorio_cct: boolean };
   hoje: string;
+  /** Data que o "Vale a partir de" já traz (padrão: hoje). Sem jornada valendo, o início do cálculo. */
+  inicioSugerido?: string;
 };
 
 const campo = "min-h-11 w-full rounded-lg border border-border bg-card px-2 text-base tabular-nums";
 
-export function FormJornada({ funcionarioId, inicial, regras, hoje }: Props) {
+export function FormJornada({ funcionarioId, inicial, regras, hoje, inicioSugerido }: Props) {
   const [tipo, setTipo] = useState<TipoJornada>(inicial?.tipo ?? "5x2");
   const [dias, setDias] = useState<Dias>(inicial?.dias ?? MODELOS[0].dias);
   // Padrão: vale a partir de hoje, para as outras abas (batidas, escala, banco de horas, Meu ponto) já usarem.
-  const [vigente, setVigente] = useState(hoje);
+  const [vigente, setVigente] = useState(inicioSugerido ?? hoje);
   const [estado, setEstado] = useState<EstadoJornada>({});
   const [salvando, iniciar] = useTransition();
 
-  const carga = cargaSemanal(dias);
+  // Dia sem intervalo preenchido com 00:00 (ou com a saída no campo do intervalo) já conta certo.
+  const normalizados = useMemo(() => normalizarDias(dias), [dias]);
+  const porDia = minutosPorDia(normalizados);
+  const carga = cargaSemanal(normalizados);
   // Verificação ao vivo: na data de início escolhida e na regra definitiva de 40h.
   const verificacoes = useMemo(() => {
-    const opcoes = { minutosPorDia: minutosPorDia(dias), regimeCompensatorioCct: regras.regime_compensatorio_cct, normaColetiva8h24: regras.norma_coletiva_8h24 };
+    const opcoes = { minutosPorDia: minutosPorDia(normalizados), regimeCompensatorioCct: regras.regime_compensatorio_cct, normaColetiva8h24: regras.norma_coletiva_8h24 };
     const lista = [{ titulo: `A partir de ${vigente.split("-").reverse().join("/")}`, r: verificarSemana({ ...opcoes, data: vigente }) }];
     if (vigente < MARCOS.inicio5x2) lista.push({ titulo: "A partir de 16/12/2026 (5x2)", r: verificarSemana({ ...opcoes, data: MARCOS.inicio5x2 }) });
     if (vigente < MARCOS.inicio40h) lista.push({ titulo: "A partir de 16/12/2027 (40h)", r: verificarSemana({ ...opcoes, data: MARCOS.inicio40h }) });
     return lista;
-  }, [dias, vigente, regras]);
+  }, [normalizados, vigente, regras]);
 
   const mudarDia = (i: number, campoNome: "entrada" | "saida_intervalo" | "volta_intervalo" | "saida", valor: string) => {
     setEstado({});
@@ -86,7 +91,16 @@ export function FormJornada({ funcionarioId, inicial, regras, hoje }: Props) {
                   {NOMES_DIAS[i]}
                   {!d && <span className="font-normal text-muted-foreground">{" · folga"}</span>}
                 </label>
-                {d && <span className="shrink-0 text-sm font-semibold tabular-nums">{formatarMinutos(minutosPorDia(dias)[i])}</span>}
+                {d && (d.saida_intervalo || d.volta_intervalo) && (
+                  <button
+                    type="button"
+                    onClick={() => (mudarDia(i, "saida_intervalo", ""), mudarDia(i, "volta_intervalo", ""))}
+                    className="min-h-11 shrink-0 cursor-pointer rounded-lg px-2 text-xs font-medium text-muted-foreground underline hover:text-foreground"
+                  >
+                    Sem intervalo
+                  </button>
+                )}
+                {d && <span className="shrink-0 text-sm font-semibold tabular-nums">{formatarMinutos(porDia[i])}</span>}
               </div>
               {d && (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -108,6 +122,7 @@ export function FormJornada({ funcionarioId, inicial, regras, hoje }: Props) {
             </div>
           ))}
         </div>
+        <p className="text-xs text-muted-foreground">Dia sem intervalo: deixe os campos do intervalo em branco (botão “Sem intervalo”).</p>
         <p className="text-sm">
           Carga semanal: <strong className="tabular-nums">{formatarMinutos(carga)}</strong>
         </p>
@@ -154,10 +169,12 @@ export function FormJornada({ funcionarioId, inicial, regras, hoje }: Props) {
         onClick={() =>
           iniciar(async () => {
             setEstado({});
-            const problemas = problemasDeHorario(dias);
+            const problemas = problemasDeHorario(normalizados);
             if (problemas.length) return setEstado({ erro: problemas[0] });
             if (!/^\d{4}-\d{2}-\d{2}$/.test(vigente)) return setEstado({ erro: "Informe a data em que a jornada começa a valer." });
-            setEstado(await salvarJornada({ funcionario: funcionarioId, vigente_desde: vigente, tipo, dias }));
+            const r = await salvarJornada({ funcionario: funcionarioId, vigente_desde: vigente, tipo, dias: normalizados });
+            if (!r.erro) setDias(normalizados); // mostra o dia como foi guardado (ex.: 00:00 do intervalo vira "sem intervalo")
+            setEstado(r);
           })
         }
       >

@@ -82,7 +82,7 @@ export async function gerarEscalaAutomatica(filialId: string, mes: string): Prom
     }
     return { id: f.id, estado: (d: string) => estadoDoDia(js, escala, d), folgas: todas };
   });
-  const novas = gerarEscala({ ano: c.ano, mes: c.m, desde: c.desde, atividade: regras.atividade, funcionarios });
+  const novas = gerarEscala({ ano: c.ano, mes: c.m, desde: c.desde, atividade: regras.atividade, funcionarios, regimeCompensatorioCct: regras.regime_compensatorio_cct });
   if (!novas.length) return { sucesso: "Nada a sugerir: todos já têm as folgas da regra neste mês." };
   const { error } = await supabase
     .from("escala_folgas")

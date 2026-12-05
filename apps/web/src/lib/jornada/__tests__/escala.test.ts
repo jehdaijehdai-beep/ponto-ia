@@ -33,7 +33,17 @@ describe("conferência do mês", () => {
     const r = conferirEscala({ ano: 2027, mes: 1, folgas: domingos, atividade: "comercio" });
     expect(r.conforme).toBe(false);
     expect(r.erros.some((e) => e.includes("menos de 2 folgas"))).toBe(true);
-    expect(r.erros.some((e) => e.startsWith("Faltam"))).toBe(true);
+    // A média mensal é regra do regime compensatório (convenção coletiva); sem ela, o erro é o das semanas.
+    expect(r.erros.some((e) => e.startsWith("Faltam"))).toBe(false);
+    const comCct = conferirEscala({ ano: 2027, mes: 1, folgas: domingos, atividade: "comercio", regimeCompensatorioCct: true });
+    expect(comCct.erros.some((e) => e.startsWith("Faltam"))).toBe(true);
+  });
+  it("jornada que começa no meio do mês: dias antes dela ficam fora das contas", () => {
+    // 5x2 (sábado e domingo de folga) valendo só a partir de 16/12/2026.
+    const semJornada = new Set(Array.from({ length: 15 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`));
+    const folgas = new Set(["2026-12-19", "2026-12-20", "2026-12-26", "2026-12-27"]);
+    const r = conferirEscala({ ano: 2026, mes: 12, folgas, atividade: "outras", semJornada });
+    expect(r.erros).toEqual([]);
   });
   it("dezembro/2026: semanas antes de 16/12 com 1 folga são válidas; depois precisam de 2", () => {
     const folgas = new Set(["2026-11-29", "2026-12-06", "2026-12-13", "2026-12-19", "2026-12-20", "2026-12-26", "2026-12-27"]);

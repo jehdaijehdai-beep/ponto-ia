@@ -4,7 +4,10 @@
  *  - Revezamento de domingos: cada funcionário folga 1 domingo a cada `limite` semanas (3 no comércio, 4 nas
  *    demais), desencontrado dos colegas (posição na lista + número absoluto da semana), para manter cobertura.
  *  - As demais folgas vão para os dias com MENOS gente de folga (cobertura), preferindo emendar com outra folga.
- *  - Nunca deixa passar de 6 dias seguidos de trabalho (conta o fim do mês anterior).
+ *  - Nunca deixa passar de 6 dias seguidos de trabalho (conta o fim do mês anterior). Dia sem jornada
+ *    (antes da jornada começar a valer) não conta como dia trabalhado.
+ *  - Média de 2 folgas por semana no mês: só no regime compensatório por convenção coletiva (CF art. 7º, § 2º),
+ *    e só nos dias com jornada. Sem convenção, vale a regra de cada semana.
  *  - Não mexe em folgas já marcadas nem sugere folga antes de `desde` (dias que já passaram).
  *  - A semana que termina no mês seguinte é completada quando o mês seguinte for gerado.
  * Função pura, testada em __tests__/gerador.test.ts.
@@ -29,12 +32,21 @@ const dow = (d: string) => new Date(`${d}T12:00:00Z`).getUTCDay();
 /** Número absoluto da semana (segundas desde 05/01/1970), para o revezamento continuar de um mês para o outro. */
 const semanaAbsoluta = (segunda: string) => Math.round((Date.parse(`${segunda}T12:00:00Z`) - Date.parse("1970-01-05T12:00:00Z")) / (7 * 86400000));
 
-export function gerarEscala(o: { ano: number; mes: number; desde: string; atividade: "comercio" | "outras"; funcionarios: FuncionarioGerador[] }): { funcionario_id: string; data: string }[] {
+export function gerarEscala(o: {
+  ano: number;
+  mes: number;
+  desde: string;
+  atividade: "comercio" | "outras";
+  funcionarios: FuncionarioGerador[];
+  regimeCompensatorioCct?: boolean;
+}): { funcionario_id: string; data: string }[] {
   const n = new Date(Date.UTC(o.ano, o.mes, 0)).getUTCDate();
   const primeiro = `${o.ano}-${String(o.mes).padStart(2, "0")}-01`;
   const ultimo = `${o.ano}-${String(o.mes).padStart(2, "0")}-${String(n).padStart(2, "0")}`;
   const limite = o.atividade === "comercio" ? 3 : 4;
   const folgas = o.funcionarios.map((f) => new Set(f.folgas));
+  /** Folga ou dia sem jornada: os dois interrompem a contagem de dias seguidos de trabalho. */
+  const descansa = (i: number, d: string) => folgas[i].has(d) || o.funcionarios[i].estado(d) === "sem_jornada";
   const novas: { funcionario_id: string; data: string }[] = [];
   const cobertura = new Map<string, number>();
   for (let d = primeiro; d <= ultimo; d = somar(d, 1)) cobertura.set(d, folgas.filter((s) => s.has(d)).length);
@@ -76,7 +88,7 @@ export function gerarEscala(o: { ano: number; mes: number; desde: string; ativid
       // Domingo: vez dele no revezamento, ou já são (limite − 1) domingos seguidos trabalhados (obrigatório).
       if (pode(i, domingo)) {
         let trabalhados = 0;
-        for (let k = 1; k < limite && somar(domingo, -7 * k) >= inicioContagem[i] && !folgas[i].has(somar(domingo, -7 * k)); k++) trabalhados++;
+        for (let k = 1; k < limite && somar(domingo, -7 * k) >= inicioContagem[i] && !descansa(i, somar(domingo, -7 * k)); k++) trabalhados++;
         const obrigatorio = trabalhados >= limite - 1;
         if (falta > 0 && ((abs + i) % limite === 0 || obrigatorio)) {
           marcar(i, domingo);
@@ -92,7 +104,7 @@ export function gerarEscala(o: { ano: number; mes: number; desde: string; ativid
         const candidatos = semana.slice(0, 6).filter((d) => pode(i, d));
         if (!candidatos.length) break;
         let ultima = somar(segunda, -1);
-        for (let k = 0; k < 14 && !folgas[i].has(ultima) && ultima >= inicioContagem[i]; k++) ultima = somar(ultima, -1);
+        for (let k = 0; k < 14 && !descansa(i, ultima) && ultima >= inicioContagem[i]; k++) ultima = somar(ultima, -1);
         const passaDe6 = (d: string) => !semana.some((x) => x < d && folgas[i].has(x)) && (Date.parse(d) - Date.parse(ultima)) / 86400000 > 7;
         const pontos = (d: string, k: number) =>
           (passaDe6(d) ? 100 : 0) + // não deixar mais de 6 dias seguidos desde a última folga
@@ -108,11 +120,12 @@ export function gerarEscala(o: { ano: number; mes: number; desde: string; ativid
 
   // Total do mês pela média (2 × dias/7, arredondado para cima — mesmo critério da conferência e da skill):
   // o que faltar vai para os dias livres com menos gente de folga (normalmente a semana partida do fim do mês).
-  const exigidasMes = Math.ceil(
-    Array.from({ length: n }, (_, k) => somar(primeiro, k)).reduce((t, d) => t + faseNaData(d).repousosSemana / 7, 0) - 1e-9,
-  );
+  // Só no regime compensatório (convenção coletiva) e contando só os dias em que a pessoa tem jornada.
   o.funcionarios.forEach((_, i) => {
+    if (!o.regimeCompensatorioCct) return;
     if (o.funcionarios[i].estado(ultimo) === "sem_jornada") return;
+    const comJornada = Array.from({ length: n }, (_, k) => somar(primeiro, k)).filter((d) => o.funcionarios[i].estado(d) !== "sem_jornada");
+    const exigidasMes = Math.ceil(comJornada.reduce((t, d) => t + faseNaData(d).repousosSemana / 7, 0) - 1e-9);
     let noMes = Array.from({ length: n }, (_, k) => somar(primeiro, k)).filter((d) => folgas[i].has(d)).length;
     while (noMes < exigidasMes) {
       const livres = Array.from({ length: n }, (_, k) => somar(primeiro, k)).filter((d) => pode(i, d));
@@ -126,9 +139,9 @@ export function gerarEscala(o: { ano: number; mes: number; desde: string; ativid
   // A folga extra vai para o dia (dentro da janela de 7 dias) com menos gente de folga, para não esvaziar a equipe.
   o.funcionarios.forEach((_, i) => {
     for (let d = primeiro; d <= ultimo; d = somar(d, 1)) {
-      if (folgas[i].has(d)) continue;
+      if (descansa(i, d)) continue;
       let run = 1;
-      for (let x = somar(d, -1); !folgas[i].has(x) && x >= inicioContagem[i] && run <= 14; x = somar(x, -1)) run++;
+      for (let x = somar(d, -1); !descansa(i, x) && x >= inicioContagem[i] && run <= 14; x = somar(x, -1)) run++;
       if (run <= 6) continue;
       const janela = Array.from({ length: 7 }, (_, k) => somar(d, -k)).filter((x) => pode(i, x));
       if (!janela.length) continue;

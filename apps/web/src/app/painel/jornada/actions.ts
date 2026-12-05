@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { exigirPerfil, PODE_GERENCIAR } from "@/lib/auth/dal";
 import { diaNoFuso } from "@/lib/batidas";
-import { cargaSemanal, type Dias } from "@/lib/jornada/jornada";
+import { cargaSemanal, normalizarDias, problemasDeHorario, type Dias } from "@/lib/jornada/jornada";
 
 export type EstadoJornada = { erro?: string; sucesso?: string };
 
@@ -26,11 +26,10 @@ export async function salvarJornada(dados: unknown): Promise<EstadoJornada> {
   const v = esquema.safeParse(dados);
   if (!v.success) return { erro: v.error.issues[0]?.message ?? "Confira os horários." };
 
-  // Intervalo é opcional, mas se um dos dois foi preenchido, os dois precisam estar.
-  const dias = v.data.dias.map((d) =>
-    d ? { entrada: d.entrada, saida: d.saida, saida_intervalo: d.saida_intervalo || null, volta_intervalo: d.volta_intervalo || null } : null,
-  ) as Dias;
-  if (dias.some((d) => d && !!d.saida_intervalo !== !!d.volta_intervalo)) return { erro: "Preencha a saída e a volta do intervalo (ou deixe as duas em branco)." };
+  // Intervalo é opcional (dia sem intervalo: em branco, ou 00:00 como muita gente preenche).
+  const dias = normalizarDias(v.data.dias as Dias);
+  const problemas = problemasDeHorario(dias);
+  if (problemas.length) return { erro: problemas[0] };
 
   const { error } = await supabase.rpc("definir_jornada", {
     p_funcionario: v.data.funcionario,

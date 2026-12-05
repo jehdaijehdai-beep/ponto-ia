@@ -50,9 +50,21 @@ export default async function PaginaHorasDoMes({ searchParams }: { searchParams:
     veValores
       ? supabase.from("banco_horas_lancamentos").select("funcionario_id, data, minutos, tipo").eq("empresa_id", empresa.empresa_id).in("tipo", ["vencimento", "pagamento"]).gte("data", primeiro).lte("data", ultimo)
       : Promise.resolve({ data: [] as { funcionario_id: string; data: string; minutos: number; tipo: string }[] }),
-    supabase.from("jornadas_funcionario").select("funcionario_id").eq("empresa_id", empresa.empresa_id).lte("vigente_desde", ultimo),
+    supabase.from("jornadas_funcionario").select("funcionario_id, vigente_desde").eq("empresa_id", empresa.empresa_id).lte("vigente_desde", ultimo),
   ]);
   const temJornada = new Set((comJornada ?? []).map((j) => j.funcionario_id as string));
+  /** Primeira data com jornada de cada funcionário (antes dela, os dias ficam fora do cálculo). */
+  const inicioJornada = new Map<string, string>();
+  for (const j of (comJornada ?? []) as { funcionario_id: string; vigente_desde: string }[]) {
+    const atual = inicioJornada.get(j.funcionario_id);
+    if (!atual || j.vigente_desde < atual) inicioJornada.set(j.funcionario_id, j.vigente_desde);
+  }
+  // Jornada que só começa depois de hoje: nada do mês até agora entra na conta (caso comum: salvou com data futura).
+  const jornadaFutura = (id: string) => {
+    const d = inicioJornada.get(id);
+    return d && d >= hoje ? d : null;
+  };
+  const brData = (iso: string) => iso.split("-").reverse().join("/");
   const podeCadastrar = ["dono", "admin", "rh"].includes(empresa.perfil);
 
   const banco = regras.destino_saldo === "banco";
@@ -145,6 +157,18 @@ export default async function PaginaHorasDoMes({ searchParams }: { searchParams:
         </div>
       )}
 
+      {(() => {
+        const futuras = linhas.filter((l) => !l.temDados && jornadaFutura(l.id));
+        if (!futuras.length) return null;
+        return (
+          <div className="rounded-xl border border-orange-700/30 bg-orange-50 px-4 py-3 text-sm text-orange-900" role="status">
+            <strong>Fora do cálculo até a jornada começar:</strong>{" "}
+            {futuras.map((l) => `${l.nome} (a partir de ${brData(jornadaFutura(l.id)!)})`).join(", ")}. Extras, atrasos e faltas dos dias anteriores não são
+            calculados. Para calcular, salve a jornada com “Vale a partir de” no início do cálculo.
+          </div>
+        );
+      })()}
+
       <p className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm">
         <span className="font-semibold">A conta da empresa:</span> <span className="tabular-nums">{fraseDaConta(total)}</span>
         {banco && " — que entrou no banco de horas."}
@@ -208,6 +232,14 @@ export default async function PaginaHorasDoMes({ searchParams }: { searchParams:
                 <span className="block text-xs text-muted-foreground">{[l.cargo, l.filiais?.nome].filter(Boolean).join(" · ")}</span>
                 {l.temDados ? (
                   <span className="block text-xs text-muted-foreground tabular-nums">{fraseDaConta(l.h)}</span>
+                ) : jornadaFutura(l.id) ? (
+                  podeCadastrar ? (
+                    <Link href={`/painel/funcionarios/${l.id}?aba=jornada`} className="block text-xs font-medium text-orange-800 underline">
+                      Jornada só começa em {brData(jornadaFutura(l.id)!)}: os dias até lá ficam fora do cálculo. Ajustar a data
+                    </Link>
+                  ) : (
+                    <span className="block text-xs text-orange-800">Jornada só começa em {brData(jornadaFutura(l.id)!)}: os dias até lá ficam fora do cálculo.</span>
+                  )
                 ) : !temJornada.has(l.id) ? (
                   podeCadastrar ? (
                     <Link href={`/painel/funcionarios/${l.id}?aba=jornada`} className="block text-xs font-medium text-orange-800 underline">

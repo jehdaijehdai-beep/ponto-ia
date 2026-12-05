@@ -67,6 +67,27 @@ describe("gerador de escala", () => {
   });
 });
 
+describe("jornada que começa no meio do mês", () => {
+  it("5x2 valendo só a partir de 16/12: não inventa folgas (dias sem jornada não contam como trabalhados)", () => {
+    const j: JornadaRegistro = { ...fixa, vigente_desde: "2026-12-16" };
+    const f = func("danilo", j);
+    expect(gerarEscala({ ano: 2026, mes: 12, desde: "2026-12-04", atividade: "outras", funcionarios: [f] })).toEqual([]);
+  });
+  it("média mensal só no regime compensatório (convenção coletiva)", () => {
+    // Setembro/2027: 8 dias de fim de semana, mas a média (2 × 30/7) pede 9.
+    const folgas = new Set<string>();
+    for (let x = new Date("2027-08-01T12:00:00Z"); x.toISOString() < "2027-10-01"; x.setUTCDate(x.getUTCDate() + 1)) {
+      const d = x.toISOString().slice(0, 10);
+      if (estadoDoDia([fixa], new Set(), d) === "folga_fixa") folgas.add(d);
+    }
+    const f: FuncionarioGerador = { id: "a", estado: (d) => estadoDoDia([fixa], new Set(), d), folgas };
+    // 5x2 com sábado e domingo de folga já cumpre 2 folgas por semana: sem convenção, nada a sugerir.
+    expect(gerarEscala({ ano: 2027, mes: 9, desde: "2027-09-01", atividade: "outras", funcionarios: [f] })).toEqual([]);
+    // Com convenção (média no mês), completa a folga que falta.
+    expect(gerarEscala({ ano: 2027, mes: 9, desde: "2027-09-01", atividade: "outras", funcionarios: [f], regimeCompensatorioCct: true })).toHaveLength(1);
+  });
+});
+
 describe("virada de mês no revezamento de domingos", () => {
   it("gerando dezembro e depois janeiro, ninguém passa de 2 domingos seguidos trabalhados (comércio)", () => {
     const ids = ["carlos", "maria"];

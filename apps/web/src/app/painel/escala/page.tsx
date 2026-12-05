@@ -55,12 +55,16 @@ export default async function PaginaEscala({ searchParams }: { searchParams: Pro
     const estados = dias.map((d) => estadoDoDia(js, escala, d.data));
     const compensatorias = dias.map((d) => (folgas ?? []).some((x) => x.funcionario_id === f.id && x.data === d.data && x.compensa_data));
     const todasFolgas = new Set<string>();
+    const diasSemJornada = new Set<string>();
     for (let d = desde; d <= ultimo; d = somarDias(d, 1)) {
       const e = estadoDoDia(js, escala, d);
       if (e === "folga_fixa" || e === "folga_escala") todasFolgas.add(d);
+      else if (e === "sem_jornada") diasSemJornada.add(d);
     }
     const semJornada = js.length === 0;
-    const c = semJornada ? null : conferirEscala({ ano, mes: m, folgas: todasFolgas, atividade: regras.atividade, regimeCompensatorioCct: regras.regime_compensatorio_cct });
+    const c = semJornada
+      ? null
+      : conferirEscala({ ano, mes: m, folgas: todasFolgas, atividade: regras.atividade, regimeCompensatorioCct: regras.regime_compensatorio_cct, semJornada: diasSemJornada });
     if (c && (c.erros.length || c.alertas.length)) conferencias.push({ nome: f.nome, erros: c.erros, alertas: c.alertas });
     if (semJornada) conferencias.push({ nome: f.nome, erros: ["Sem jornada cadastrada: cadastre a jornada para montar a escala."], alertas: [] });
     return { id: f.id, nome: f.nome, cargo: f.cargo ?? "", estados, compensatorias, conforme: !!c && c.conforme, problemas: semJornada ? 1 : (c?.erros.length ?? 0) };

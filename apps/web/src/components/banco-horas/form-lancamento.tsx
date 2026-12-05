@@ -44,6 +44,12 @@ function Interno({ funcionario, hoje, temSaldoAntigo, mensagem, aoSalvar }: { fu
         ))}
       </fieldset>
       {tipo === "ajuste" && (
+        <p className="rounded-lg border border-orange-700/30 bg-orange-50 px-3 py-2 text-xs text-orange-900">
+          As horas extras entram no banco sozinhas, pelo cálculo das batidas com a jornada. Não lance hora extra aqui: ela contaria duas vezes. Use o ajuste só
+          para correções combinadas (ex.: saldo trazido de outro sistema).
+        </p>
+      )}
+      {tipo === "ajuste" && (
         <label className="flex flex-col gap-1.5 text-sm font-medium">
           Sentido
           <select name="sinal" defaultValue="mais" className={campo}>

@@ -107,7 +107,7 @@ export default async function PaginaFuncionario({ params, searchParams }: { para
       <Suspense key={aba} fallback={<EsqueletoBloco />}>
         <div className="max-w-3xl">
         {aba === "dados" && <AbaDados supabase={supabase} empresaId={empresa.empresa_id} f={f} />}
-        {aba === "jornada" && <AbaJornada supabase={supabase} empresaId={empresa.empresa_id} funcionarioId={f.id} hoje={hoje} />}
+        {aba === "jornada" && <AbaJornada supabase={supabase} empresaId={empresa.empresa_id} funcionarioId={f.id} admissao={f.data_admissao} hoje={hoje} />}
         {aba === "salario" && <AbaSalario supabase={supabase} empresaId={empresa.empresa_id} funcionarioId={f.id} hoje={hoje} />}
         {aba === "acesso" && <AbaAcesso supabase={supabase} f={f} />}
         {aba === "foto" && <AbaFoto supabase={supabase} empresaId={empresa.empresa_id} usuarioId={usuarioId} f={f} />}
@@ -136,7 +136,7 @@ async function AbaDados({ supabase, empresaId, f }: { supabase: Supa; empresaId:
   );
 }
 
-async function AbaJornada({ supabase, empresaId, funcionarioId, hoje }: { supabase: Supa; empresaId: string; funcionarioId: string; hoje: string }) {
+async function AbaJornada({ supabase, empresaId, funcionarioId, admissao, hoje }: { supabase: Supa; empresaId: string; funcionarioId: string; admissao: string | null; hoje: string }) {
   const [jornadas, regras] = await Promise.all([carregarJornadas(supabase, empresaId, funcionarioId), carregarRegras(supabase, empresaId)]);
   const vigenteHoje = jornadaVigente(jornadas, hoje);
   // O formulário abre com a última jornada salva (mesmo que comece no futuro), para a alteração não "sumir".
@@ -146,6 +146,10 @@ async function AbaJornada({ supabase, empresaId, funcionarioId, hoje }: { supaba
     null,
   );
   const atual = ultimaSalva ?? vigenteHoje;
+  // Sem jornada valendo hoje: a nova já vale desde o início do cálculo (ou da admissão, se for depois),
+  // para os dias que já passaram entrarem nas horas do mês e no banco de horas.
+  const inicioCalculo = regras.inicio_apuracao ? [regras.inicio_apuracao, admissao].filter((d): d is string => !!d).sort().at(-1)! : null;
+  const inicioSugerido = !vigenteHoje && inicioCalculo && inicioCalculo < hoje ? inicioCalculo : hoje;
   // Registro substituído: outro, salvo depois, já vale na mesma data ou antes.
   const substituida = (j: (typeof jornadas)[number]) => jornadas.some((o) => o.criado_em > j.criado_em && o.vigente_desde <= j.vigente_desde);
   return (
@@ -164,8 +168,10 @@ async function AbaJornada({ supabase, empresaId, funcionarioId, hoje }: { supaba
           A última jornada salva começa a valer em <strong>{brData(atual.vigente_desde)}</strong>.{" "}
           {vigenteHoje
             ? `Até lá vale a anterior (${ROTULO_TIPO[vigenteHoje.tipo]} · ${formatarMinutos(vigenteHoje.carga_semanal_min)}/semana).`
-            : "Até lá o funcionário fica sem jornada cadastrada."}{" "}
-          Para valer já, mude “Vale a partir de” para hoje e salve.
+            : "Até lá o funcionário fica sem jornada: os dias antes disso não entram nas horas do mês nem no banco de horas."}{" "}
+          {inicioSugerido < hoje
+            ? `Para calcular desde o início (${brData(inicioSugerido)}), salve com “Vale a partir de” nessa data (já preenchida abaixo).`
+            : "Para valer já, mude “Vale a partir de” para hoje e salve."}
         </p>
       )}
       <FormJornada
@@ -173,6 +179,7 @@ async function AbaJornada({ supabase, empresaId, funcionarioId, hoje }: { supaba
         inicial={atual ? { tipo: atual.tipo, dias: atual.dias } : null}
         regras={{ norma_coletiva_8h24: regras.norma_coletiva_8h24, regime_compensatorio_cct: regras.regime_compensatorio_cct }}
         hoje={hoje}
+        inicioSugerido={inicioSugerido}
       />
       {jornadas.length > 0 && (
         <details className="mt-4 text-sm">

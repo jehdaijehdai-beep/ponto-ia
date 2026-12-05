@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cargaSemanal, MODELOS, minutosDoDia, problemasDeHorario, type Dias } from "../jornada";
+import { cargaSemanal, MODELOS, minutosDoDia, normalizarDia, normalizarDias, problemasDeHorario, type Dias } from "../jornada";
 import { horaParaMinutos, horaValida } from "../regras";
 
 describe("horários (nunca podem quebrar o formulário)", () => {
@@ -47,5 +47,45 @@ describe("avisos antes de salvar", () => {
     const dias = [...base] as Dias;
     dias[2] = { ...base[2]!, volta_intervalo: null };
     expect(problemasDeHorario(dias)).toEqual(["Preencha a saída e a volta do intervalo de quarta (ou deixe as duas em branco)."]);
+  });
+});
+
+describe("dia sem intervalo", () => {
+  it("saída no campo do intervalo e o resto 00:00 (como na tela): vira 08:00–14:30 sem intervalo", () => {
+    expect(normalizarDia({ entrada: "08:00", saida_intervalo: "14:30", volta_intervalo: "00:00", saida: "00:00" })).toEqual({
+      entrada: "08:00",
+      saida_intervalo: null,
+      volta_intervalo: null,
+      saida: "14:30",
+    });
+  });
+  it("intervalo 00:00–00:00: sem intervalo", () => {
+    expect(normalizarDia({ entrada: "08:00", saida_intervalo: "00:00", volta_intervalo: "00:00", saida: "14:30" })).toEqual({
+      entrada: "08:00",
+      saida_intervalo: null,
+      volta_intervalo: null,
+      saida: "14:30",
+    });
+  });
+  it("não mexe em dia certo nem em turno que termina à meia-noite", () => {
+    const normal = { entrada: "08:00", saida_intervalo: "12:00", volta_intervalo: "13:00", saida: "17:00" };
+    expect(normalizarDia(normal)).toEqual(normal);
+    expect(normalizarDia({ entrada: "16:00", saida_intervalo: null, volta_intervalo: null, saida: "00:00" })).toEqual({
+      entrada: "16:00",
+      saida_intervalo: null,
+      volta_intervalo: null,
+      saida: "00:00",
+    });
+    expect(normalizarDia(null)).toBeNull();
+  });
+  it("depois de arrumado, o dia passa na conferência e conta 6h30", () => {
+    const dias: Dias = [null, null, null, null, null, { entrada: "08:00", saida_intervalo: "14:30", volta_intervalo: "00:00", saida: "00:00" }, null];
+    const n = normalizarDias(dias);
+    expect(problemasDeHorario(n)).toEqual([]);
+    expect(cargaSemanal(n)).toBe(390);
+  });
+  it("intervalo fora do período: avisa antes de salvar (o banco também recusaria)", () => {
+    const dias: Dias = [{ entrada: "08:00", saida_intervalo: "14:30", volta_intervalo: "00:00", saida: "12:00" }, null, null, null, null, null, null];
+    expect(problemasDeHorario(dias)[0]).toMatch(/O intervalo de segunda precisa ficar entre a entrada e a saída/);
   });
 });
