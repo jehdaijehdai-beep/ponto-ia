@@ -199,3 +199,42 @@ export async function salvarWhatsapp(_anterior: EstadoFuncionario, formData: For
   revalidatePath(`/painel/funcionarios/${id.data}`);
   return { sucesso: sair ? "Pronto: o funcionário não recebe mais mensagens e o número foi apagado." : "WhatsApp salvo com a autorização registrada." };
 }
+
+// -----------------------------------------------------------------------------
+// Biometria facial (o vetor é calculado no navegador; a comparação é no banco)
+// -----------------------------------------------------------------------------
+
+const esquemaVetor = z.array(z.number().finite().min(-10).max(10)).length(1024);
+
+export async function salvarBiometria(funcionarioId: string, vetor: number[]): Promise<EstadoFuncionario> {
+  const { supabase } = await exigirPerfil([...PODE_CADASTRAR]);
+  const id = z.uuid().safeParse(funcionarioId);
+  const v = esquemaVetor.safeParse(vetor);
+  if (!id.success) return { erro: "Funcionário inválido." };
+  if (!v.success) return { erro: "Não foi possível ler o rosto. Tente de novo, com boa luz." };
+  const { error } = await supabase.rpc("salvar_biometria_facial", { p_funcionario: id.data, p_vetor: v.data });
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível salvar a biometria.") };
+  revalidatePath(`/painel/funcionarios/${id.data}`);
+  return { sucesso: "Biometria facial cadastrada." };
+}
+
+export async function testarBiometria(funcionarioId: string, vetor: number[]): Promise<{ erro?: string; similaridade?: number; confere?: boolean }> {
+  const { supabase } = await exigirPerfil([...PODE_CADASTRAR]);
+  const id = z.uuid().safeParse(funcionarioId);
+  const v = esquemaVetor.safeParse(vetor);
+  if (!id.success || !v.success) return { erro: "Não foi possível ler o rosto. Tente de novo, com boa luz." };
+  const { data, error } = await supabase.rpc("testar_biometria_facial", { p_funcionario: id.data, p_vetor: v.data });
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível testar.") };
+  const r = data as { similaridade: number; confere: boolean };
+  return { similaridade: Number(r.similaridade), confere: r.confere };
+}
+
+export async function removerBiometria(funcionarioId: string): Promise<EstadoFuncionario> {
+  const { supabase } = await exigirPerfil([...PODE_CADASTRAR]);
+  const id = z.uuid().safeParse(funcionarioId);
+  if (!id.success) return { erro: "Funcionário inválido." };
+  const { error } = await supabase.rpc("remover_biometria_facial", { p_funcionario: id.data });
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível remover a biometria.") };
+  revalidatePath(`/painel/funcionarios/${id.data}`);
+  return { sucesso: "Biometria facial removida." };
+}

@@ -1,0 +1,97 @@
+/**
+ * Reconhecimento facial no navegador (biblioteca Human, licença MIT).
+ * Tudo roda no aparelho: o vídeo não sai dele. Para o servidor vai só o vetor
+ * do rosto (1024 números), que ele compara com o cadastrado.
+ *
+ * Só para uso no navegador (carregado sob demanda, ~2 MB + ~12 MB de modelos).
+ */
+import type { GestureResult, Human } from "@vladmandic/human";
+
+export type LeituraRosto = {
+  /** Quantos rostos aparecem (o certo é 1). */
+  rostos: number;
+  /** O rosto está grande e centralizado o bastante para uma boa leitura. */
+  enquadrado: boolean;
+  /** Olhos fechados neste quadro (para a prova de vida por piscada). */
+  olhosFechados: boolean;
+  vetor: number[] | null;
+  /** 0..1: chance de ser um rosto real (não foto/tela), pelo modelo antispoof. */
+  real: number | null;
+  /** 0..1: chance de ser uma pessoa viva, pelo modelo liveness. */
+  vida: number | null;
+};
+
+let motor: Promise<Human> | null = null;
+
+/** Carrega a biblioteca e os modelos uma vez só (os próximos usos são imediatos). */
+export function carregarMotor(): Promise<Human> {
+  motor ??= (async () => {
+    const { Human } = await import("@vladmandic/human");
+    const human = new Human({
+      modelBasePath: "/modelos-faciais/",
+      backend: "webgl",
+      debug: false,
+      warmup: "none", // o aquecimento da biblioteca busca uma imagem "data:", que a CSP do site bloqueia
+      cacheSensitivity: 0, // sempre analisa o quadro atual
+      filter: { enabled: true, equalization: true }, // ajuda com pouca luz
+      face: {
+        enabled: true,
+        detector: { rotation: false, maxDetected: 2, minConfidence: 0.5, skipFrames: 0, skipTime: 0, return: false },
+        mesh: { enabled: true },
+        iris: { enabled: true },
+        description: { enabled: true, skipFrames: 0, skipTime: 0 },
+        emotion: { enabled: false },
+        antispoof: { enabled: true, skipFrames: 0, skipTime: 0 },
+        liveness: { enabled: true, skipFrames: 0, skipTime: 0 },
+        attention: { enabled: false },
+      },
+      body: { enabled: false },
+      hand: { enabled: false },
+      object: { enabled: false },
+      segmentation: { enabled: false },
+      gesture: { enabled: true },
+    });
+    await human.load();
+    return human;
+  })().catch((e) => {
+    motor = null; // deixa tentar de novo
+    throw e;
+  });
+  return motor;
+}
+
+/** Analisa o quadro atual do vídeo. */
+export async function lerRosto(human: Human, video: HTMLVideoElement): Promise<LeituraRosto> {
+  const r = await human.detect(video);
+  const rosto = r.face[0];
+  if (!rosto) return { rostos: 0, enquadrado: false, olhosFechados: false, vetor: null, real: null, vida: null };
+  const [, , larg, alt] = rosto.boxRaw;
+  const [x, y] = rosto.boxRaw;
+  const cx = x + larg / 2;
+  const cy = y + alt / 2;
+  const enquadrado = larg >= 0.22 && alt >= 0.22 && Math.abs(cx - 0.5) < 0.2 && Math.abs(cy - 0.5) < 0.25 && rosto.faceScore >= 0.6;
+  const piscadas = r.gesture.filter((g: GestureResult) => "face" in g && g.face === rosto.id && g.gesture.startsWith("blink")).length;
+  return {
+    rostos: r.face.length,
+    enquadrado,
+    olhosFechados: piscadas >= 2, // os dois olhos fechados
+    vetor: rosto.embedding?.length === 1024 ? Array.from(rosto.embedding) : null,
+    real: rosto.real ?? null,
+    vida: rosto.live ?? null,
+  };
+}
+
+/** Média de vários vetores do mesmo rosto (leitura mais estável para o cadastro). */
+export function mediaVetores(vetores: number[][]): number[] {
+  const n = vetores.length;
+  return vetores[0].map((_, i) => vetores.reduce((s, v) => s + v[i], 0) / n);
+}
+
+/** Mesma conta do banco (private.similaridade_facial): 0..1, a partir de 0,6 tratamos como a mesma pessoa (private.limite_facial). */
+export function similaridade(a: number[], b: number[]): number {
+  let soma = 0;
+  for (let i = 0; i < a.length; i++) soma += (a[i] - b[i]) ** 2;
+  const dist = Math.round(100 * 25 * soma) / 100;
+  if (dist === 0) return 1;
+  return Math.round(100 * Math.max(Math.min((1 - Math.sqrt(dist) / 100 - 0.2) / 0.6, 1), 0)) / 100;
+}

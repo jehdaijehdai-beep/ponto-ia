@@ -18,6 +18,11 @@ const nextConfig: NextConfig = {
     serverActions: { bodySizeLimit: "2.5mb" },
   },
   turbopack: {
+    // Reconhecimento facial: sempre a versão de navegador (a de Node exige o TensorFlow nativo).
+    // O pacote não exporta esse arquivo pelo caminho do pacote, por isso o caminho relativo.
+    resolveAlias: {
+      "@vladmandic/human": "./node_modules/@vladmandic/human/dist/human.esm.js",
+    },
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
@@ -28,9 +33,13 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      // Câmera liberada SOMENTE na tela do quiosque (selfie de evidência).
+      // Câmera liberada SOMENTE na tela do quiosque (selfie e rosto) e na ficha do funcionário (cadastro do rosto pelo RH).
       {
         source: "/quiosque",
+        headers: [{ key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()" }],
+      },
+      {
+        source: "/painel/funcionarios/:id",
         headers: [{ key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()" }],
       },
     ];

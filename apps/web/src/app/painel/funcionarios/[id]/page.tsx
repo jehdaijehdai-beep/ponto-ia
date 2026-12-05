@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AcessoPortal } from "@/components/funcionarios/acesso-portal";
+import { BiometriaFacial } from "@/components/funcionarios/biometria-facial";
 import { FotoCadastro } from "@/components/funcionarios/foto-cadastro";
 import { BotaoNovoPin, FormEditarFuncionario } from "@/components/funcionarios/forms";
 import { FormSalario } from "@/components/funcionarios/form-salario";
@@ -47,12 +48,12 @@ export default async function PaginaFuncionario({ params, searchParams }: { para
 
   const { data: f } = await supabase
     .from("funcionarios")
-    .select("id, nome, cpf_mascarado, filial_id, cargo, departamento, data_admissao, ativo, consentimento_imagem_em, foto_cadastro_path, whatsapp_optin_em, filiais(nome)")
+    .select("id, nome, cpf_mascarado, filial_id, cargo, departamento, data_admissao, ativo, consentimento_imagem_em, foto_cadastro_path, biometria_cadastrada, whatsapp_optin_em, filiais(nome)")
     .eq("id", id)
     .eq("empresa_id", empresa.empresa_id)
     .maybeSingle<{
       id: string; nome: string; cpf_mascarado: string; filial_id: string; cargo: string | null; departamento: string | null; data_admissao: string | null;
-      ativo: boolean; consentimento_imagem_em: string | null; foto_cadastro_path: string | null; whatsapp_optin_em: string | null; filiais: { nome: string } | null;
+      ativo: boolean; consentimento_imagem_em: string | null; foto_cadastro_path: string | null; biometria_cadastrada: boolean; whatsapp_optin_em: string | null; filiais: { nome: string } | null;
     }>();
   if (!f) notFound();
   const hoje = diaNoFuso(new Date());
@@ -124,7 +125,7 @@ export default async function PaginaFuncionario({ params, searchParams }: { para
 }
 
 type Supa = Awaited<ReturnType<typeof exigirPerfil>>["supabase"];
-type Func = { id: string; nome: string; cpf_mascarado: string; filial_id: string; cargo: string | null; departamento: string | null; data_admissao: string | null; ativo: boolean; consentimento_imagem_em: string | null; foto_cadastro_path: string | null; whatsapp_optin_em: string | null };
+type Func = { id: string; nome: string; cpf_mascarado: string; filial_id: string; cargo: string | null; departamento: string | null; data_admissao: string | null; ativo: boolean; consentimento_imagem_em: string | null; foto_cadastro_path: string | null; biometria_cadastrada: boolean; whatsapp_optin_em: string | null };
 
 async function AbaDados({ supabase, empresaId, f }: { supabase: Supa; empresaId: string; f: Func }) {
   const { data: filiais } = await supabase.from("filiais").select("id, nome").eq("empresa_id", empresaId).eq("ativo", true).order("nome");
@@ -292,6 +293,15 @@ async function AbaFoto({ supabase, empresaId, usuarioId, f }: { supabase: Supa; 
       <h2 id="titulo-foto" className="mb-1 font-semibold">Foto de cadastro e consentimento (LGPD)</h2>
       <p className="mb-4 text-sm text-muted-foreground">A foto do rosto é dado sensível: só é cadastrada com o termo assinado pelo funcionário. Cada vez que esta aba é aberta, o acesso fica registrado.</p>
       <FotoCadastro funcionarioId={f.id} nome={f.nome} consentimentoEm={f.consentimento_imagem_em} fotoUrl={fotoUrl} historico={historico ?? []} />
+      <div className="mt-6 border-t border-border pt-5">
+        <h3 className="mb-1 flex items-center gap-2 font-semibold">
+          <ScanFace className="size-5 text-muted-foreground" aria-hidden="true" /> Biometria facial
+        </h3>
+        <p className="mb-3 text-sm text-muted-foreground">
+          Guarda só uma assinatura numérica do rosto, cifrada, que nunca sai do servidor. Ela é apagada se o termo for revogado ou o funcionário for desligado.
+        </p>
+        <BiometriaFacial funcionarioId={f.id} consentimento={!!f.consentimento_imagem_em} cadastrada={f.biometria_cadastrada} ativo={f.ativo} />
+      </div>
     </section>
   );
 }

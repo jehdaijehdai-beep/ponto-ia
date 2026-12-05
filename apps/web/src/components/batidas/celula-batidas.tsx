@@ -1,7 +1,7 @@
 import { HorarioBatida } from "@/components/batidas/horario-batida";
 import { TIPOS, type TipoMarcacao } from "@/components/quiosque/tipos";
 import type { Ajuste } from "@/lib/ajustes";
-import { horaNoFuso, ROTULO_METODO, type Batida } from "@/lib/batidas";
+import { horaNoFuso, ROTULO_METODO, ROTULO_ROSTO, type Batida } from "@/lib/batidas";
 
 type Props = {
   batidas: Batida[];
@@ -22,6 +22,10 @@ export function CelulaBatidas({ batidas, tipo, nome, dia, ajustes = [] }: Props)
       {batidas.map((b) => {
         const hora = horaNoFuso(b.data_hora, b.fuso);
         const st = desconsiderar.get(b.id);
+        const rosto = b.marcacoes_facial;
+        const textoRosto = rosto
+          ? `${ROTULO_ROSTO[rosto.resultado]}${rosto.similaridade != null ? ` (${Math.round(Number(rosto.similaridade) * 100)}%)` : ""}`
+          : null;
         return (
           <span key={b.id} className={st === "aprovado" ? "line-through opacity-60" : ""}>
             <HorarioBatida
@@ -30,8 +34,16 @@ export function CelulaBatidas({ batidas, tipo, nome, dia, ajustes = [] }: Props)
               temFoto={!!b.foto_path}
               conferencia={b.conferencias_foto?.status ?? null}
               titulo={`${nome} — ${TIPOS[tipo].rotulo} ${hora} — ${dia}`}
-              detalhes={[`NSR ${b.nsr}`, ROTULO_METODO[b.metodo_identificacao], b.dispositivos?.nome, b.offline && "feita sem internet"].filter(Boolean).join(" · ")}
+              detalhes={[`NSR ${b.nsr}`, ROTULO_METODO[b.metodo_identificacao], textoRosto, b.dispositivos?.nome, b.offline && "feita sem internet"].filter(Boolean).join(" · ")}
             />
+            {rosto && rosto.resultado !== "sem_cadastro" && (
+              <span
+                className={`ml-1 rounded px-1 text-[11px] font-semibold ${rosto.resultado === "confere" ? "bg-green-50 text-green-800" : "bg-orange-50 text-orange-800"}`}
+                title={textoRosto ?? undefined}
+              >
+                {rosto.resultado === "confere" ? "rosto ok" : "conferir rosto"}
+              </span>
+            )}
             {b.offline && (
               <span className="ml-1 rounded bg-slate-100 px-1 text-[11px] font-semibold text-slate-700" title="Feita no tablet sem internet e enviada depois">
                 sem internet

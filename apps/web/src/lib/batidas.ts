@@ -15,6 +15,18 @@ export type Batida = {
   funcionario_id: string;
   dispositivos: { nome: string } | null;
   conferencias_foto: { status: "conferida" | "suspeita" } | null;
+  /** Conferência do rosto no tablet (só quando o funcionário tem biometria facial). */
+  marcacoes_facial: { resultado: ResultadoRosto; similaridade: number | null } | null;
+};
+
+export type ResultadoRosto = "confere" | "nao_confere" | "sem_vida" | "sem_rosto" | "sem_cadastro";
+
+export const ROTULO_ROSTO: Record<ResultadoRosto, string> = {
+  confere: "rosto confere",
+  nao_confere: "rosto não confere",
+  sem_vida: "sem prova de vida",
+  sem_rosto: "rosto não lido",
+  sem_cadastro: "sem biometria",
 };
 
 export const ROTULO_METODO: Record<Batida["metodo_identificacao"], string> = {
@@ -58,7 +70,7 @@ export async function buscarBatidas(
 ): Promise<Batida[]> {
   let consulta = supabase
     .from("marcacoes")
-    .select("id, nsr, tipo, data_hora, fuso, metodo_identificacao, offline, foto_path, funcionario_id, dispositivos(nome), conferencias_foto(status)")
+    .select("id, nsr, tipo, data_hora, fuso, metodo_identificacao, offline, foto_path, funcionario_id, dispositivos(nome), conferencias_foto(status), marcacoes_facial(resultado, similaridade)")
     .eq("empresa_id", empresaId)
     .gte("data_hora", new Date(`${de}T00:00:00-02:00`).toISOString())
     .lte("data_hora", new Date(`${ate}T23:59:59-05:00`).toISOString())

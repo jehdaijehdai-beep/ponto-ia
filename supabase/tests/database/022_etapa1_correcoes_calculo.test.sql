@@ -1,5 +1,7 @@
 -- Ponto.IA — Etapa 1: início da apuração, admissão, fim do "misto", recálculo automático e da empresa.
 begin;
+-- "Hoje" no fuso da empresa: entre 21h e meia-noite o dia em UTC já é outro.
+set local timezone = 'America/Sao_Paulo';
 select plan(15);
 
 insert into auth.users (id, email, aud, role) values

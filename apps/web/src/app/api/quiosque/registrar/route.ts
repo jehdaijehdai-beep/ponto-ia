@@ -16,6 +16,7 @@ const esquema = z.object({
   metodo: z.enum(["pin", "nome_foto"]),
   pin: z.string().regex(/^\d{6}$/).optional(),
   confirmar: z.enum(["sim", "nao"]).default("nao"),
+  verificacao: z.uuid().optional(),
 });
 
 /**
@@ -36,6 +37,7 @@ export async function POST(req: NextRequest) {
     metodo: form.get("metodo"),
     pin: form.get("pin") || undefined,
     confirmar: form.get("confirmar") || undefined,
+    verificacao: form.get("verificacao") || undefined,
   });
   if (!dados.success) return erro("Dados inválidos.");
 
@@ -79,6 +81,10 @@ export async function POST(req: NextRequest) {
 
   // Notifica os responsáveis DEPOIS de responder ao tablet (não atrasa a batida).
   const marcacaoId = (resultado as { marcacao?: { id?: string } } | null)?.marcacao?.id;
+  if (marcacaoId && dados.data.verificacao) {
+    // Liga a conferência do rosto à batida (o banco confere tablet, funcionário e prazo).
+    await admin.rpc("quiosque_vincular_rosto", { p_token: token, p_verificacao: dados.data.verificacao, p_marcacao: marcacaoId });
+  }
   if (marcacaoId) {
     after(() => notificarBatida(marcacaoId));
     // WhatsApp (se a empresa conectou e o funcionário autorizou): entra na fila e já sai, respeitando o limite.

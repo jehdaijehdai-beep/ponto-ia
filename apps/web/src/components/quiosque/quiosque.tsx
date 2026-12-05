@@ -1,10 +1,11 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, Clock3, CloudUpload, Hash, KeyRound, List, Loader2, UserRound, WifiOff, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock3, CloudUpload, Hash, KeyRound, List, Loader2, ScanFace, UserRound, WifiOff, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { gravarGeral, guardarNaFila, lerFila, lerGeral, removerDaFila, resumoFila, trancarPin } from "@/lib/quiosque/fila-offline";
 import { avisoOffline, instanteOffline, proximaOffline, type BaseRelogio } from "@/lib/quiosque/offline-regras";
+import { CameraFacial, type ResultadoFacial } from "@/components/facial/camera-facial";
 import { CameraSelfie } from "./camera";
 import { TecladoNumerico } from "./teclado";
 import {
@@ -18,7 +19,10 @@ import {
 } from "./tipos";
 
 type Metodo = "pin" | "nome_foto";
-type Envio = { func: Funcionario; metodo: Metodo; tipo: TipoMarcacao; pin?: string; foto: Blob | null };
+type Envio = { func: Funcionario; metodo: Metodo; tipo: TipoMarcacao; pin?: string; foto: Blob | null; verificacao?: string; rosto?: ResultadoRosto };
+/** Resultado da conferência do rosto (feita no servidor). */
+type ResultadoRosto = "confere" | "nao_confere" | "sem_vida" | "sem_rosto" | "sem_cadastro";
+const MAX_TENTATIVAS_ROSTO = 3;
 
 type Tela =
   | { t: "carregando" }
@@ -29,11 +33,13 @@ type Tela =
   | { t: "lista" }
   | { t: "pinNome"; func: Funcionario }
   | { t: "confirmar"; func: Funcionario; metodo: Metodo; pin?: string }
-  | { t: "tipo"; func: Funcionario; metodo: Metodo; proxima: TipoMarcacao; pin?: string }
-  | { t: "foto"; func: Funcionario; metodo: Metodo; tipo: TipoMarcacao; pin?: string }
+  | { t: "tipo"; func: Funcionario; metodo: Metodo; proxima: TipoMarcacao; pin?: string; biometria?: boolean }
+  | { t: "foto"; func: Funcionario; metodo: Metodo; tipo: TipoMarcacao; pin?: string; biometria?: boolean; tentativa?: number }
+  | { t: "conferindo" }
+  | { t: "rostoFalhou"; envio: Envio; tentativa: number; biometria: boolean }
   | { t: "enviando" }
   | { t: "recente"; segundos: number; envio: Envio }
-  | { t: "sucesso"; comp: Comprovante; semFoto: boolean }
+  | { t: "sucesso"; comp: Comprovante; semFoto: boolean; rosto?: ResultadoRosto }
   | { t: "sucessoOffline"; nome: string; tipo: TipoMarcacao; instante: number }
   | { t: "erro"; mensagem: string };
 
@@ -241,7 +247,7 @@ export function Quiosque() {
   // Volta ao descanso por inatividade
   useEffect(() => {
     const id = setInterval(() => {
-      if (["descanso", "parear", "carregando", "enviando", "foto", "sucesso", "sucessoOffline"].includes(tela.t)) return;
+      if (["descanso", "parear", "carregando", "enviando", "conferindo", "foto", "sucesso", "sucessoOffline"].includes(tela.t)) return;
       if (ultimoToque.current && Date.now() - ultimoToque.current > INATIVIDADE_MS) setTela({ t: "descanso" });
     }, 2000);
     return () => clearInterval(id);
@@ -299,6 +305,7 @@ export function Quiosque() {
     if (envio.pin) form.set("pin", envio.pin);
     if (confirmar) form.set("confirmar", "sim");
     if (envio.foto) form.set("foto", envio.foto, "selfie.jpg");
+    if (envio.verificacao) form.set("verificacao", envio.verificacao);
 
     const r = await api<{ status?: string; segundos?: number } & Partial<Comprovante>>("registrar", { method: "POST", body: form });
     if (tratar401(r)) return;
@@ -321,7 +328,22 @@ export function Quiosque() {
       return;
     }
     bip(true);
-    setTela({ t: "sucesso", comp: r.dados as Comprovante, semFoto: !envio.foto });
+    setTela({ t: "sucesso", comp: r.dados as Comprovante, semFoto: !envio.foto, rosto: envio.rosto });
+  }
+
+  /** Confere o rosto no servidor. Não confere: deixa tentar de novo ou registrar assim mesmo (vai para conferência). */
+  async function conferirRosto(base: Omit<Envio, "foto">, leitura: ResultadoFacial, tentativa: number) {
+    setTela({ t: "conferindo" });
+    const envio: Envio = { ...base, foto: leitura.foto };
+    const r = await postJson("rosto", { funcionario: base.func.id, vetor: leitura.vetor, vivo: leitura.vivo, real: leitura.real, vida: leitura.vida });
+    if (tratar401(r)) return;
+    // Sem resposta (internet oscilou): registra com a foto, como sempre.
+    if (!r.ok) return void enviar(envio);
+    const resultado = r.dados.resultado as ResultadoRosto;
+    const comRosto: Envio = { ...envio, verificacao: r.dados.id as string, rosto: resultado };
+    if (resultado === "confere" || resultado === "sem_cadastro") return void enviar(comRosto);
+    bip(false);
+    setTela({ t: "rostoFalhou", envio: comRosto, tentativa, biometria: true });
   }
 
   async function tocarParaRegistrar() {
@@ -458,12 +480,15 @@ export function Quiosque() {
               onSouEu={async () => {
                 const r = await postJson("proxima", { funcionario: tela.func.id });
                 if (tratar401(r)) return;
+                // Com biometria: começa a carregar o reconhecimento enquanto o funcionário escolhe a marcação.
+                if (r.dados.biometria === true) void import("@/lib/facial/motor").then((m) => m.carregarMotor()).catch(() => undefined);
                 setTela({
                   t: "tipo",
                   func: tela.func,
                   metodo: tela.metodo,
                   pin: tela.pin,
                   proxima: (r.dados.proxima as TipoMarcacao) ?? "entrada",
+                  biometria: r.dados.biometria === true,
                 });
               }}
             />
@@ -480,7 +505,7 @@ export function Quiosque() {
                   <button
                     key={tipo}
                     type="button"
-                    onClick={() => setTela({ t: "foto", func: tela.func, metodo: tela.metodo, pin: tela.pin, tipo })}
+                    onClick={() => setTela({ t: "foto", func: tela.func, metodo: tela.metodo, pin: tela.pin, tipo, biometria: tela.biometria })}
                     style={{ backgroundColor: cor }}
                     className={`relative flex min-h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-3xl px-2 text-center text-xl leading-tight font-bold text-white uppercase shadow-md transition active:scale-95 sm:min-h-40 sm:gap-3 sm:text-4xl ${
                       sugerido ? "ring-4 ring-amber-300 ring-offset-2 sm:ring-8 sm:ring-offset-4" : "opacity-90"
@@ -500,7 +525,67 @@ export function Quiosque() {
           </Etapa>
         )}
 
-        {tela.t === "foto" && (
+        {tela.t === "foto" && tela.biometria && !offline && (
+          <Etapa titulo="Olhe para a câmera" onVoltar={() => setTela({ t: "descanso" })}>
+            <CameraFacial
+              key={tela.tentativa ?? 1}
+              modo="verificar"
+              grande
+              onConcluir={(leitura) =>
+                void conferirRosto({ func: tela.func, metodo: tela.metodo, tipo: tela.tipo, pin: tela.pin }, leitura, tela.tentativa ?? 1)
+              }
+              onFalha={(motivo) =>
+                tela.metodo === "pin"
+                  ? void enviar({ func: tela.func, metodo: tela.metodo, tipo: tela.tipo, pin: tela.pin, foto: null })
+                  : setTela({ t: "erro", mensagem: `${motivo} Para registrar pelo nome a foto é obrigatória: use seu PIN.` })
+              }
+            />
+          </Etapa>
+        )}
+
+        {tela.t === "conferindo" && (
+          <div className="flex flex-col items-center gap-6 text-2xl text-slate-600 sm:text-3xl" role="status">
+            <ScanFace className="size-20 animate-pulse" aria-hidden="true" /> Conferindo o rosto…
+          </div>
+        )}
+
+        {tela.t === "rostoFalhou" && (
+          <Etapa titulo="Não confirmamos seu rosto" onVoltar={() => setTela({ t: "descanso" })}>
+            <div className="flex max-w-2xl flex-col items-center gap-8 text-center">
+              <ScanFace className="size-20 text-[#C2410C]" aria-hidden="true" />
+              <p className="text-xl sm:text-3xl">
+                {tela.envio.rosto === "sem_vida"
+                  ? "Não conseguimos confirmar que é você ao vivo. Olhe para a câmera e pisque quando pedir."
+                  : tela.envio.rosto === "sem_rosto"
+                    ? "Não encontramos seu rosto na câmera. Fique de frente, com o rosto dentro da moldura."
+                    : "O rosto não conferiu com o seu cadastro. Tire óculos escuros ou boné e tente de novo."}
+              </p>
+              <div className="flex w-full flex-col gap-4 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-center sm:gap-6">
+                {tela.tentativa < MAX_TENTATIVAS_ROSTO && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTela({ t: "foto", func: tela.envio.func, metodo: tela.envio.metodo, tipo: tela.envio.tipo, pin: tela.envio.pin, biometria: true, tentativa: tela.tentativa + 1 })
+                    }
+                    className="min-h-20 w-full cursor-pointer rounded-2xl bg-primary px-6 text-2xl font-bold text-on-primary active:scale-95 sm:min-h-24 sm:w-auto sm:min-w-72 sm:px-10 sm:text-3xl"
+                  >
+                    Tentar de novo
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void enviar(tela.envio)}
+                  className="min-h-20 w-full cursor-pointer rounded-2xl bg-white px-6 text-2xl font-bold ring-2 ring-slate-300 active:scale-95 sm:min-h-24 sm:w-auto sm:min-w-72 sm:px-10 sm:text-3xl"
+                >
+                  Registrar assim mesmo
+                </button>
+              </div>
+              <p className="text-lg text-slate-600">Se registrar assim, a batida vale normalmente e a foto vai para conferência do RH.</p>
+            </div>
+          </Etapa>
+        )}
+
+        {tela.t === "foto" && !(tela.biometria && !offline) && (
           <Etapa titulo="Olhe para a câmera" onVoltar={() => setTela({ t: "descanso" })}>
             <CameraSelfie
               onFoto={(foto) => {
@@ -551,7 +636,7 @@ export function Quiosque() {
           </Etapa>
         )}
 
-        {tela.t === "sucesso" && <TelaSucesso comp={tela.comp} semFoto={tela.semFoto} onFechar={() => setTela({ t: "descanso" })} />}
+        {tela.t === "sucesso" && <TelaSucesso comp={tela.comp} semFoto={tela.semFoto} rosto={tela.rosto} onFechar={() => setTela({ t: "descanso" })} />}
 
         {tela.t === "sucessoOffline" && (
           <TelaSucessoOffline nome={tela.nome} tipo={tela.tipo} instante={tela.instante} fuso={fuso} onFechar={() => setTela({ t: "descanso" })} />
@@ -798,7 +883,7 @@ function TelaConfirmar({ func, onSouEu, onNaoSouEu }: { func: Funcionario; onSou
   );
 }
 
-function TelaSucesso({ comp, semFoto, onFechar }: { comp: Comprovante; semFoto: boolean; onFechar: () => void }) {
+function TelaSucesso({ comp, semFoto, rosto, onFechar }: { comp: Comprovante; semFoto: boolean; rosto?: ResultadoRosto; onFechar: () => void }) {
   const { marcacao } = comp;
   const data = new Date(marcacao.data_hora);
   const hora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: marcacao.fuso }).format(data);
@@ -834,6 +919,16 @@ function TelaSucesso({ comp, semFoto, onFechar }: { comp: Comprovante; semFoto: 
         </div>
       </div>
       {semFoto && <p className="text-xl text-[#C2410C]">Registrado sem foto (câmera indisponível).</p>}
+      {rosto === "confere" && (
+        <p className="flex items-center gap-2 text-xl font-semibold text-[#15803D]">
+          <ScanFace className="size-6" aria-hidden="true" /> Rosto confirmado
+        </p>
+      )}
+      {rosto && rosto !== "confere" && rosto !== "sem_cadastro" && (
+        <p className="flex items-center gap-2 text-xl text-[#C2410C]">
+          <ScanFace className="size-6" aria-hidden="true" /> Rosto não confirmado: a foto vai para conferência.
+        </p>
+      )}
       <span className="text-xl text-slate-500">Toque na tela para voltar</span>
     </button>
   );

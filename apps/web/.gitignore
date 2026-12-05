@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# modelos faciais (copiados de node_modules no build)
+/public/modelos-faciais

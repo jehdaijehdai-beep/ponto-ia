@@ -1,5 +1,7 @@
 -- Ponto.IA — Etapa 2: tratamento de batidas (incluir esquecida, desconsiderar errada, pedido pelo Meu ponto).
 begin;
+-- "Hoje" no fuso da empresa: entre 21h e meia-noite o dia em UTC já é outro.
+set local timezone = 'America/Sao_Paulo';
 select plan(22);
 
 insert into auth.users (id, email, aud, role) values
@@ -95,7 +97,7 @@ select is(pg_temp.situacao(1), 'incompleto 240', 'Cancelar desfaz o cálculo');
 select set_config('request.jwt.claims', '{"sub":"b4100000-0000-0000-0000-000000000004","role":"authenticated","aal":"aal1"}', true);
 select lives_ok($$ select public.solicitar_ajuste('incluir', null, pg_temp.h(1, '13:05'), 'volta_almoco', 'Voltei do almoço e esqueci de bater') $$,
   'Funcionário pede a inclusão pelo Meu ponto');
-select is((select string_agg(status || '/' || origem, ',' order by criado_em) from public.meus_ajustes(current_date - 5, current_date)), 'aprovado/painel,cancelado/painel,pendente/funcionario',
+select is((select string_agg(status || '/' || origem, ',' order by criado_em, status) from public.meus_ajustes(current_date - 5, current_date)), 'aprovado/painel,cancelado/painel,pendente/funcionario',
   'Funcionário vê as correções do período: as do RH e o próprio pedido');
 select throws_ok($$ select public.solicitar_ajuste('incluir', null, pg_temp.h(40, '08:00'), 'entrada', 'Faz tempo que esqueci essa batida') $$,
   'P0001', 'Só dá para corrigir os últimos 30 dias.', 'Pedido do funcionário só até 30 dias para trás');
