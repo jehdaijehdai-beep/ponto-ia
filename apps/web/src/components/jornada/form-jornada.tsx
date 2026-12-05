@@ -16,11 +16,13 @@ type Props = {
   hoje: string;
   /** Data que o "Vale a partir de" já traz (padrão: hoje). Sem jornada valendo, o início do cálculo. */
   inicioSugerido?: string;
+  /** Meses fechados ("AAAA-MM"): a jornada não pode começar dentro deles. */
+  mesesFechados?: string[];
 };
 
 const campo = "min-h-11 w-full rounded-lg border border-border bg-card px-2 text-base tabular-nums";
 
-export function FormJornada({ funcionarioId, inicial, regras, hoje, inicioSugerido }: Props) {
+export function FormJornada({ funcionarioId, inicial, regras, hoje, inicioSugerido, mesesFechados = [] }: Props) {
   const [tipo, setTipo] = useState<TipoJornada>(inicial?.tipo ?? "5x2");
   const [dias, setDias] = useState<Dias>(inicial?.dias ?? MODELOS[0].dias);
   // Padrão: vale a partir de hoje, para as outras abas (batidas, escala, banco de horas, Meu ponto) já usarem.
@@ -48,6 +50,18 @@ export function FormJornada({ funcionarioId, inicial, regras, hoje, inicioSugeri
       atual.map((d, k) =>
         k === i && d ? { ...d, [campoNome]: campoNome === "entrada" || campoNome === "saida" ? valor : valor || null } : d,
       ) as Dias,
+    );
+  };
+  /** Tira o intervalo do dia. Se a saída estava vazia/00:00 e a hora estava no campo do intervalo, ela vira a saída. */
+  const semIntervalo = (i: number) => {
+    setEstado({});
+    setDias((atual) =>
+      atual.map((d, k) => {
+        if (k !== i || !d) return d;
+        const saidaVazia = !d.saida || d.saida === "00:00";
+        const saida = saidaVazia && d.saida_intervalo && d.saida_intervalo !== d.entrada ? d.saida_intervalo : d.saida;
+        return { entrada: d.entrada, saida_intervalo: null, volta_intervalo: null, saida };
+      }) as Dias,
     );
   };
   const alternarDia = (i: number, trabalha: boolean) => {
@@ -94,7 +108,7 @@ export function FormJornada({ funcionarioId, inicial, regras, hoje, inicioSugeri
                 {d && (d.saida_intervalo || d.volta_intervalo) && (
                   <button
                     type="button"
-                    onClick={() => (mudarDia(i, "saida_intervalo", ""), mudarDia(i, "volta_intervalo", ""))}
+                    onClick={() => semIntervalo(i)}
                     className="min-h-11 shrink-0 cursor-pointer rounded-lg px-2 text-xs font-medium text-muted-foreground underline hover:text-foreground"
                   >
                     Sem intervalo
@@ -172,6 +186,12 @@ export function FormJornada({ funcionarioId, inicial, regras, hoje, inicioSugeri
             const problemas = problemasDeHorario(normalizados);
             if (problemas.length) return setEstado({ erro: problemas[0] });
             if (!/^\d{4}-\d{2}-\d{2}$/.test(vigente)) return setEstado({ erro: "Informe a data em que a jornada começa a valer." });
+            if (mesesFechados.includes(vigente.slice(0, 7))) {
+              const nome = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${vigente.slice(0, 7)}-15T12:00:00Z`));
+              const [a, m] = vigente.slice(0, 7).split("-").map(Number);
+              const proximo = `01/${String((m % 12) + 1).padStart(2, "0")}/${m === 12 ? a + 1 : a}`;
+              return setEstado({ erro: `O mês de ${nome} já foi fechado: escolha em “Vale a partir de” uma data a partir de ${proximo} (ou peça ao dono para reabrir o mês).` });
+            }
             const r = await salvarJornada({ funcionario: funcionarioId, vigente_desde: vigente, tipo, dias: normalizados });
             if (!r.erro) setDias(normalizados); // mostra o dia como foi guardado (ex.: 00:00 do intervalo vira "sem intervalo")
             setEstado(r);

@@ -137,7 +137,12 @@ async function AbaDados({ supabase, empresaId, f }: { supabase: Supa; empresaId:
 }
 
 async function AbaJornada({ supabase, empresaId, funcionarioId, admissao, hoje }: { supabase: Supa; empresaId: string; funcionarioId: string; admissao: string | null; hoje: string }) {
-  const [jornadas, regras] = await Promise.all([carregarJornadas(supabase, empresaId, funcionarioId), carregarRegras(supabase, empresaId)]);
+  const [jornadas, regras, { data: fechados }] = await Promise.all([
+    carregarJornadas(supabase, empresaId, funcionarioId),
+    carregarRegras(supabase, empresaId),
+    supabase.from("fechamentos_mensais").select("competencia").eq("empresa_id", empresaId).eq("status", "fechado"),
+  ]);
+  const mesesFechados = (fechados ?? []).map((x) => String(x.competencia).slice(0, 7));
   const vigenteHoje = jornadaVigente(jornadas, hoje);
   // O formulário abre com a última jornada salva (mesmo que comece no futuro), para a alteração não "sumir".
   const ultimaSalva = jornadas.reduce<(typeof jornadas)[number] | null>(
@@ -149,7 +154,13 @@ async function AbaJornada({ supabase, empresaId, funcionarioId, admissao, hoje }
   // Sem jornada valendo hoje: a nova já vale desde o início do cálculo (ou da admissão, se for depois),
   // para os dias que já passaram entrarem nas horas do mês e no banco de horas.
   const inicioCalculo = regras.inicio_apuracao ? [regras.inicio_apuracao, admissao].filter((d): d is string => !!d).sort().at(-1)! : null;
-  const inicioSugerido = !vigenteHoje && inicioCalculo && inicioCalculo < hoje ? inicioCalculo : hoje;
+  // Mês fechado não aceita jornada nova: pula para o 1º dia do mês seguinte.
+  let inicioAberto = inicioCalculo;
+  while (inicioAberto && inicioAberto < hoje && mesesFechados.includes(inicioAberto.slice(0, 7))) {
+    const [a, m] = inicioAberto.slice(0, 7).split("-").map(Number);
+    inicioAberto = `${m === 12 ? a + 1 : a}-${String((m % 12) + 1).padStart(2, "0")}-01`;
+  }
+  const inicioSugerido = !vigenteHoje && inicioAberto && inicioAberto < hoje ? inicioAberto : hoje;
   // Registro substituído: outro, salvo depois, já vale na mesma data ou antes.
   const substituida = (j: (typeof jornadas)[number]) => jornadas.some((o) => o.criado_em > j.criado_em && o.vigente_desde <= j.vigente_desde);
   return (
@@ -180,6 +191,7 @@ async function AbaJornada({ supabase, empresaId, funcionarioId, admissao, hoje }
         regras={{ norma_coletiva_8h24: regras.norma_coletiva_8h24, regime_compensatorio_cct: regras.regime_compensatorio_cct }}
         hoje={hoje}
         inicioSugerido={inicioSugerido}
+        mesesFechados={mesesFechados}
       />
       {jornadas.length > 0 && (
         <details className="mt-4 text-sm">

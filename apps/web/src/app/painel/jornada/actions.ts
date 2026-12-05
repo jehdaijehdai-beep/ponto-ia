@@ -43,15 +43,28 @@ export async function salvarJornada(dados: unknown): Promise<EstadoJornada> {
 
   // A jornada é usada em várias abas (batidas, escala, banco de horas, horas extras, adequação, fechamento)
   // e no Meu ponto do funcionário: atualiza todas.
+  const hoje = diaNoFuso(new Date());
+  // As folgas sugeridas pelo gerador foram calculadas com a jornada antiga: saem (de hoje em diante).
+  // As marcadas à mão ficam.
+  const desde = v.data.vigente_desde > hoje ? v.data.vigente_desde : hoje;
+  const { data: apagadas } = await supabase
+    .from("escala_folgas")
+    .delete()
+    .eq("funcionario_id", v.data.funcionario)
+    .eq("origem", "gerador")
+    .gte("data", desde)
+    .select("data");
   revalidatePath("/painel", "layout");
   revalidatePath("/meu-ponto", "layout");
-  const hoje = diaNoFuso(new Date());
   const data = v.data.vigente_desde.split("-").reverse().join("/");
+  const escala = apagadas?.length
+    ? ` ${apagadas.length} folga(s) que o gerador tinha sugerido com a jornada antiga foram tiradas da escala: gere de novo se precisar.`
+    : "";
   return {
     sucesso:
-      v.data.vigente_desde > hoje
+      (v.data.vigente_desde > hoje
         ? `Jornada salva. Começa a valer em ${data}; até lá continua a atual.`
-        : `Jornada salva e já em uso desde ${data} nas batidas, escala, banco de horas e no Meu ponto.`,
+        : `Jornada salva e já em uso desde ${data} nas batidas, escala, banco de horas e no Meu ponto.`) + escala,
   };
 }
 
