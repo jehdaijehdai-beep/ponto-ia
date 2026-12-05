@@ -8,6 +8,7 @@ import { Botao } from "@/components/ui/botao";
 import { useAcaoFormulario } from "@/components/ui/use-acao-formulario";
 import { contraste, corTextoSobre, HEX_COR } from "@/lib/cor";
 import { detectarTipoImagem, TAMANHO_MAXIMO_IMAGEM } from "@/lib/imagem";
+import { reduzirImagem } from "@/lib/imagem-navegador";
 
 type Props = {
   nome: string;
@@ -19,42 +20,62 @@ type Props = {
   linkLogin: string;
 };
 
-function useImagem(inicial: string | null) {
+function useImagem(inicial: string | null, ladoMaximo: number) {
   const [url, setUrl] = useState<string | null>(inicial);
   const [remover, setRemover] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [preparando, setPreparando] = useState(false);
 
   useEffect(() => () => { if (url?.startsWith("blob:")) URL.revokeObjectURL(url); }, [url]);
 
   async function aoEscolher(e: React.ChangeEvent<HTMLInputElement>) {
     const input = e.target;
-    const arquivo = input.files?.[0];
+    const original = input.files?.[0];
     setErro(null);
-    if (!arquivo) return;
-    if (arquivo.size > TAMANHO_MAXIMO_IMAGEM) {
-      setErro("A imagem deve ter no máximo 1 MB.");
-      input.value = "";
-      return;
-    }
+    setAviso(null);
+    if (!original) return;
     // Mesma checagem de "magic bytes" do servidor, para avisar antes de salvar.
-    const inicio = new Uint8Array(await arquivo.slice(0, 12).arrayBuffer());
+    const inicio = new Uint8Array(await original.slice(0, 12).arrayBuffer());
     if (!detectarTipoImagem(inicio)) {
       setErro("Formato não aceito. Envie PNG, JPG ou WEBP.");
       input.value = "";
       return;
     }
+    // Foto grande (ex.: de celular): reduz aqui mesmo para caber no limite, sem a pessoa precisar editar.
+    let arquivo = original;
+    setPreparando(true);
+    try {
+      arquivo = await reduzirImagem(original, { ladoMaximo, tamanhoMaximo: Math.floor(TAMANHO_MAXIMO_IMAGEM * 0.9) });
+    } catch {
+      arquivo = original;
+    } finally {
+      setPreparando(false);
+    }
+    if (arquivo.size > TAMANHO_MAXIMO_IMAGEM) {
+      setErro("Não conseguimos reduzir esta imagem para 1 MB. Escolha outra.");
+      input.value = "";
+      return;
+    }
+    if (arquivo !== original) {
+      // Troca o arquivo do campo pelo reduzido (é ele que vai no envio).
+      const dt = new DataTransfer();
+      dt.items.add(arquivo);
+      input.files = dt.files;
+      setAviso(`Imagem reduzida automaticamente (${Math.round(original.size / 1024)} KB → ${Math.round(arquivo.size / 1024)} KB).`);
+    }
     setUrl(URL.createObjectURL(arquivo));
     setRemover(false);
   }
-  return { url: remover ? null : url, remover, setRemover, erro, aoEscolher };
+  return { url: remover ? null : url, remover, setRemover, erro, aviso, preparando, aoEscolher };
 }
 
 export function FormAparencia({ nome, slug, corInicial, mensagemInicial, logoUrl, fundoUrl, linkLogin }: Props) {
   const { estado, onSubmit, pendente } = useAcaoFormulario<EstadoAparencia>(salvarAparencia, {});
   const [cor, setCor] = useState(corInicial);
   const [mensagem, setMensagem] = useState(mensagemInicial);
-  const logo = useImagem(logoUrl);
-  const fundo = useImagem(fundoUrl);
+  const logo = useImagem(logoUrl, 1000);
+  const fundo = useImagem(fundoUrl, 1920);
 
   const corValida = HEX_COR.test(cor) ? cor : corInicial;
   const corTexto = corTextoSobre(corValida);
@@ -109,10 +130,12 @@ export function FormAparencia({ nome, slug, corInicial, mensagemInicial, logoUrl
           <p className="text-right text-xs text-muted-foreground">{mensagem.length}/160</p>
         </div>
 
-        <CampoImagem rotulo="Logo" nome="logo" ajuda="PNG, JPG ou WEBP, até 1 MB. Fundo transparente fica melhor." imagem={logo} />
-        <CampoImagem rotulo="Imagem de fundo (opcional)" nome="fundo" ajuda="Aparece atrás da marca no computador. Até 1 MB." imagem={fundo} />
+        <CampoImagem rotulo="Logo" nome="logo" ajuda="PNG, JPG ou WEBP. Fundo transparente fica melhor. Imagem grande é reduzida sozinha." imagem={logo} />
+        <CampoImagem rotulo="Imagem de fundo (opcional)" nome="fundo" ajuda="Aparece atrás da marca no computador. Pode ser foto do celular: é reduzida sozinha." imagem={fundo} />
 
-        <Botao type="submit" carregando={pendente} textoCarregando="Salvando…">Salvar aparência</Botao>
+        <Botao type="submit" carregando={pendente || logo.preparando || fundo.preparando} textoCarregando={pendente ? "Salvando…" : "Preparando a imagem…"}>
+          Salvar aparência
+        </Botao>
         <p className="text-sm text-muted-foreground">
           Endereço do login da empresa:{" "}
           <a href={linkLogin} target="_blank" rel="noopener" className="font-medium break-all text-primary underline-offset-4 hover:underline">
@@ -211,7 +234,13 @@ function CampoImagem({
       <p id={`${id}-ajuda`} className="text-sm text-muted-foreground">
         {ajuda}
       </p>
-      {imagem.erro && <p className="text-sm font-medium text-destructive">{imagem.erro}</p>}
+      {imagem.preparando && <p className="text-sm text-muted-foreground">Preparando a imagem…</p>}
+      {imagem.aviso && <p className="text-sm text-green-800">{imagem.aviso}</p>}
+      {imagem.erro && (
+        <p className="text-sm font-medium text-destructive" role="alert">
+          {imagem.erro}
+        </p>
+      )}
     </div>
   );
 }
