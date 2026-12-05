@@ -6,7 +6,9 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
+  // Câmera só para o próprio site (quiosque e cadastro do rosto). Precisa valer em todas as páginas:
+  // o painel navega sem recarregar, e o navegador mantém a regra da primeira página aberta.
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()" },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
 ];
 
@@ -33,15 +35,6 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      // Câmera liberada SOMENTE na tela do quiosque (selfie e rosto) e na ficha do funcionário (cadastro do rosto pelo RH).
-      {
-        source: "/quiosque",
-        headers: [{ key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()" }],
-      },
-      {
-        source: "/painel/funcionarios/:id",
-        headers: [{ key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()" }],
-      },
     ];
   },
 };
