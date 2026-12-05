@@ -4,6 +4,7 @@ import { sair } from "@/app/login/actions";
 import { LogoPontoIA } from "@/components/marca/logo";
 import { NavPainel, type GrupoMenu, type ItemMenu } from "@/components/painel/nav-painel";
 import { exigirPainel, PODE_GERENCIAR, type PerfilUsuario } from "@/lib/auth/dal";
+import { obterBranding } from "@/lib/branding";
 import { meuPlano } from "@/lib/plano";
 
 const ROTULO_PERFIL = { dono: "Dono", admin: "Administrador", rh: "RH", gestor: "Gestor", contador: "Contador" } as const;
@@ -97,8 +98,20 @@ const itemConta = "flex min-h-10 w-full cursor-pointer items-center gap-3 rounde
 export default async function LayoutPainel({ children }: { children: React.ReactNode }) {
   const { empresa, empresas, email } = await exigirPainel({ permitirSuspensa: true });
 
-  // O painel usa sempre as cores do Ponto.IA; a cor da empresa fica no login, no tablet e no Meu ponto.
-  const marca = (
+  // As cores do painel são sempre as do Ponto.IA. Com a Aparência liberada no plano e logo enviado,
+  // o topo do menu mostra a logo da empresa (o Ponto.IA vai para o rodapé do menu).
+  const branding = empresa.slug ? await obterBranding(empresa.slug) : null;
+  const logoEmpresa = branding?.logoUrl ?? null;
+  const marca = logoEmpresa ? (
+    <Link href="/painel" className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-lg" aria-label={`${empresa.nome_exibicao}, visão geral`}>
+      {/* Fundo branco: a logo da empresa aparece bem sobre o menu escuro, seja ela clara ou escura. */}
+      <span className="flex h-11 max-w-28 shrink-0 items-center justify-center rounded-lg bg-white px-1.5">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={logoEmpresa} alt="" className="max-h-9 w-auto max-w-full object-contain" />
+      </span>
+      <span className="block min-w-0 truncate text-sm leading-tight font-semibold text-white">{empresa.nome_exibicao}</span>
+    </Link>
+  ) : (
     <Link href="/painel" className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-lg" aria-label={`Ponto.IA — ${empresa.nome_exibicao}, visão geral`}>
       <LogoPontoIA className="size-9 shrink-0" />
       <span className="min-w-0">
@@ -128,6 +141,14 @@ export default async function LayoutPainel({ children }: { children: React.React
           <LogOut className="size-[18px]" aria-hidden="true" /> Sair
         </button>
       </form>
+      {logoEmpresa && (
+        <p className="flex items-center gap-1.5 px-3 pt-2 text-[11px] text-lateral-texto/70">
+          <LogoPontoIA className="size-4 shrink-0" /> Tecnologia{" "}
+          <span className="font-semibold text-lateral-texto">
+            Ponto<span className="text-lima">.IA</span>
+          </span>
+        </p>
+      )}
     </div>
   );
 
