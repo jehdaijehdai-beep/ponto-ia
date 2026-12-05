@@ -3,6 +3,7 @@
 import { CameraOff, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { carregarMotor, lerRosto, mediaVetores } from "@/lib/facial/motor";
+import { criarDetectorPiscada } from "@/lib/facial/piscada";
 
 export type ResultadoFacial = {
   foto: Blob;
@@ -17,13 +18,14 @@ export type ResultadoFacial = {
 type Fase = "preparando" | "enquadrar" | "piscar" | "lendo";
 
 const TEMPO_ROSTO_MS = 12_000; // sem rosto até aqui: segue sem leitura (a batida nunca é impedida)
-const TEMPO_PISCAR_MS = 6_000; // sem piscar até aqui: segue marcando "sem prova de vida"
+const TEMPO_PISCAR_MS = 8_000; // sem piscar até aqui: segue marcando "sem prova de vida"
+const TEMPO_DEPOIS_PISCAR_MS = 3_000; // piscou mas não deu para ler de novo: usa a leitura de antes
 const LEITURAS_CADASTRO = 3;
 
 const MENSAGEM: Record<Fase, string> = {
   preparando: "Preparando a câmera…",
   enquadrar: "Posicione o rosto dentro da moldura",
-  piscar: "Agora pisque os olhos",
+  piscar: "Agora feche e abra os olhos, devagar",
   lendo: "Lendo o rosto…",
 };
 
@@ -110,26 +112,31 @@ export function CameraFacial({
       // O tempo limite conta a partir da primeira leitura (a preparação do aparelho não conta).
       let inicio = 0;
       let inicioPiscar = 0;
-      let fechou = false;
+      let piscouEm = 0;
+      let vetorAntes: number[] | null = null;
+      const piscada = criarDetectorPiscada();
       const vetores: number[][] = [];
       const reais: number[] = [];
       const vidas: number[] = [];
+      const media = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
       while (!cancelado) {
-        const l = await lerRosto(human, v).catch(() => null);
+        // Esperando a piscada: leitura rápida (só rosto e olhos) para pegar mais quadros por segundo.
+        const rapida = modo === "verificar" && inicioPiscar > 0 && piscouEm === 0;
+        const l = await lerRosto(human, v, rapida).catch(() => null);
         if (cancelado) return;
         const agora = performance.now();
         if (inicio === 0) inicio = agora;
         if (l?.real != null) reais.push(l.real);
         if (l?.vida != null) vidas.push(l.vida);
-        const media = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
         if (!l || l.rostos === 0) setAviso(null);
         else if (l.rostos > 1) setAviso("Só uma pessoa na frente da câmera.");
         else if (!l.enquadrado) setAviso("Aproxime o rosto e centralize na moldura.");
         else setAviso(null);
 
-        const bom = l && l.rostos === 1 && l.enquadrado && l.vetor;
+        const umRosto = !!l && l.rostos === 1;
+        const bom = umRosto && l.enquadrado && !!l.vetor;
 
         if (modo === "cadastrar") {
           if (bom && !l.olhosFechados) {
@@ -140,24 +147,35 @@ export function CameraFacial({
             }
             await new Promise((r) => setTimeout(r, 250));
           }
-        } else if (inicioPiscar === 0) {
-          if (bom) {
-            inicioPiscar = agora;
-            setFase("piscar");
-          }
         } else {
-          if (l?.olhosFechados) fechou = true;
-          const abriuDepois = fechou && bom && !l.olhosFechados;
-          if (abriuDepois) return void concluir(v, { vetor: l.vetor, vivo: true, real: media(reais), vida: media(vidas) });
-          if (agora - inicioPiscar > TEMPO_PISCAR_MS && bom) {
-            return void concluir(v, { vetor: l.vetor, vivo: false, real: media(reais), vida: media(vidas) });
+          // A abertura dos olhos é acompanhada desde o início, para saber a abertura normal da pessoa.
+          const fechouEAbriu = umRosto && l.abertura != null && piscada.registrar(l.abertura);
+          if (inicioPiscar === 0) {
+            if (bom) {
+              vetorAntes = l.vetor;
+              inicioPiscar = agora;
+              setFase("piscar");
+            }
+          } else if (piscouEm === 0) {
+            if (fechouEAbriu) {
+              piscouEm = agora;
+              setFase("lendo");
+            } else if (agora - inicioPiscar > TEMPO_PISCAR_MS) {
+              return void concluir(v, { vetor: vetorAntes, vivo: false, real: media(reais), vida: media(vidas) });
+            }
+          } else {
+            // Piscou: uma leitura completa com o olho aberto confirma que é o mesmo rosto.
+            if (bom && !l.olhosFechados) return void concluir(v, { vetor: l.vetor, vivo: true, real: media(reais), vida: media(vidas) });
+            if (agora - piscouEm > TEMPO_DEPOIS_PISCAR_MS) {
+              return void concluir(v, { vetor: vetorAntes, vivo: true, real: media(reais), vida: media(vidas) });
+            }
           }
         }
 
-        if (agora - inicio > TEMPO_ROSTO_MS + (inicioPiscar ? TEMPO_PISCAR_MS : 0)) {
+        if (inicioPiscar === 0 && agora - inicio > TEMPO_ROSTO_MS) {
           return void concluir(v, { vetor: null, vivo: false, real: media(reais), vida: media(vidas) });
         }
-        await new Promise((r) => setTimeout(r, 60));
+        if (!rapida) await new Promise((r) => setTimeout(r, 60));
       }
     })();
 

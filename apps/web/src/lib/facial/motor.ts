@@ -5,15 +5,17 @@
  *
  * Só para uso no navegador (carregado sob demanda, ~2 MB + ~12 MB de modelos).
  */
-import type { GestureResult, Human } from "@vladmandic/human";
+import type { Config, GestureResult, Human } from "@vladmandic/human";
 
 export type LeituraRosto = {
   /** Quantos rostos aparecem (o certo é 1). */
   rostos: number;
   /** O rosto está grande e centralizado o bastante para uma boa leitura. */
   enquadrado: boolean;
-  /** Olhos fechados neste quadro (para a prova de vida por piscada). */
+  /** Olhos fechados neste quadro (critério fixo da biblioteca; usado para não cadastrar de olho fechado). */
   olhosFechados: boolean;
+  /** Abertura média dos olhos (altura ÷ largura; ~0,3 aberto); a prova de vida compara com a da própria pessoa. */
+  abertura: number | null;
   vetor: number[] | null;
   /** 0..1: chance de ser um rosto real (não foto/tela), pelo modelo antispoof. */
   real: number | null;
@@ -60,11 +62,42 @@ export function carregarMotor(): Promise<Human> {
   return motor;
 }
 
-/** Analisa o quadro atual do vídeo. */
-export async function lerRosto(human: Human, video: HTMLVideoElement): Promise<LeituraRosto> {
-  const r = await human.detect(video);
+// A biblioteca guarda as opções de cada leitura, então toda leitura diz o modo que quer.
+const COMPLETA = { face: { description: { enabled: true }, antispoof: { enabled: true }, liveness: { enabled: true } } } as Partial<Config>;
+const RAPIDA = { face: { description: { enabled: false }, antispoof: { enabled: false }, liveness: { enabled: false } } } as Partial<Config>;
+
+/**
+ * Abertura dos olhos pelos pontos do rosto: altura do olho dividida pela largura (média dos dois olhos).
+ * A largura não muda ao piscar, então a conta acompanha bem o fechar das pálpebras.
+ */
+function aberturaOlhos(mesh: ReadonlyArray<readonly (number | undefined)[]>): number | null {
+  if (mesh.length <= 450) return null;
+  const dist = (a: number, b: number) => {
+    const [ax, ay] = mesh[a];
+    const [bx, by] = mesh[b];
+    if (ax == null || ay == null || bx == null || by == null) return null;
+    return Math.hypot(ax - bx, ay - by);
+  };
+  const olho = (cima: number, baixo: number, canto1: number, canto2: number) => {
+    const altura = dist(cima, baixo);
+    const largura = dist(canto1, canto2);
+    return altura != null && largura ? altura / largura : null;
+  };
+  const esq = olho(159, 145, 33, 133);
+  const dir = olho(386, 374, 263, 362);
+  if (esq === null || dir === null) return null;
+  return (esq + dir) / 2;
+}
+
+/**
+ * Analisa o quadro atual do vídeo.
+ * `rapida`: só acha o rosto e os olhos (sem o vetor e sem os modelos de vida), para pegar a piscada
+ * em aparelhos lentos, com mais quadros por segundo.
+ */
+export async function lerRosto(human: Human, video: HTMLVideoElement, rapida = false): Promise<LeituraRosto> {
+  const r = await human.detect(video, rapida ? RAPIDA : COMPLETA);
   const rosto = r.face[0];
-  if (!rosto) return { rostos: 0, enquadrado: false, olhosFechados: false, vetor: null, real: null, vida: null };
+  if (!rosto) return { rostos: 0, enquadrado: false, olhosFechados: false, abertura: null, vetor: null, real: null, vida: null };
   const [, , larg, alt] = rosto.boxRaw;
   const [x, y] = rosto.boxRaw;
   const cx = x + larg / 2;
@@ -75,6 +108,7 @@ export async function lerRosto(human: Human, video: HTMLVideoElement): Promise<L
     rostos: r.face.length,
     enquadrado,
     olhosFechados: piscadas >= 2, // os dois olhos fechados
+    abertura: aberturaOlhos(rosto.mesh),
     vetor: rosto.embedding?.length === 1024 ? Array.from(rosto.embedding) : null,
     real: rosto.real ?? null,
     vida: rosto.live ?? null,

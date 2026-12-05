@@ -555,7 +555,7 @@ export function Quiosque() {
               <ScanFace className="size-20 text-[#C2410C]" aria-hidden="true" />
               <p className="text-xl sm:text-3xl">
                 {tela.envio.rosto === "sem_vida"
-                  ? "Não conseguimos confirmar que é você ao vivo. Olhe para a câmera e pisque quando pedir."
+                  ? "Não conseguimos confirmar que é você ao vivo. Olhe para a câmera e, quando pedir, feche e abra os olhos devagar."
                   : tela.envio.rosto === "sem_rosto"
                     ? "Não encontramos seu rosto na câmera. Fique de frente, com o rosto dentro da moldura."
                     : "O rosto não conferiu com o seu cadastro. Tire óculos escuros ou boné e tente de novo."}
