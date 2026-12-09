@@ -37,7 +37,7 @@ function linkDeEntrada(origem: string, tokenHash: string, tipo: "invite" | "reco
 }
 
 /**
- * Cria o convite sem mandar e-mail e devolve o link (vale 1 hora, uso único).
+ * Cria o convite sem mandar e-mail e devolve o link (vale 24 horas, uso único).
  * Se a conta já foi criada antes (e-mail que não saiu), devolve o link para definir a senha.
  */
 async function gerarLinkConvite(admin: Admin, email: string, nome: string, origem: string) {
@@ -71,6 +71,16 @@ async function convidarDonoDe(
   let usuarioId = existente?.id as string | undefined;
   let contaNova = false;
   let link: string | undefined;
+  if (usuarioId && (o.porLink || o.reserva)) {
+    // Já convidado, mas nunca entrou (ex.: o link venceu): um link novo para criar a senha.
+    // Só para quem nunca entrou: não dá para usar isto para tomar a conta de quem já usa o sistema.
+    const { data: conta } = await admin.auth.admin.getUserById(usuarioId);
+    if (conta.user && !conta.user.last_sign_in_at) {
+      const novo = await admin.auth.admin.generateLink({ type: "recovery", email: emailDono, options: { redirectTo: `${origem}/redefinir-senha` } });
+      if (novo.error) return { erro: "Não foi possível criar um novo link." };
+      link = linkDeEntrada(origem, novo.data.properties.hashed_token, "recovery");
+    }
+  }
   if (!usuarioId) {
     let falhaEmail: string | undefined;
     if (!o.porLink) {
@@ -91,7 +101,9 @@ async function convidarDonoDe(
   }
   // O vínculo é feito com a sessão da equipe Evolution: o banco confere a permissão e registra o autor.
   const { error } = await sessao.supabase.rpc("evolution_vincular_dono", { p_empresa: empresaId, p_usuario: usuarioId });
-  if (error) {
+  // Já é dono deste cliente e só precisava de um link novo: não é erro.
+  const jaLigado = error?.code === "P0001" && error.message.includes("já tem acesso a este cliente");
+  if (error && !(jaLigado && link)) {
     if (contaNova) await admin.auth.admin.deleteUser(usuarioId!);
     return { erro: mensagemDoBanco(error, "Não foi possível ligar o dono ao cliente.") };
   }
@@ -157,7 +169,7 @@ export async function convidarDono(_anterior: EstadoEvolution, formData: FormDat
       link: r.link,
       sucesso: porLink
         ? `Convite criado para ${dados.data.email}. Copie o link abaixo e mande para o dono.`
-        : `O e-mail não pôde ser enviado agora, então criamos o convite por link para ${dados.data.email}. Copie e mande para o dono.`,
+        : `Criamos um link de acesso para ${dados.data.email} (o e-mail não pôde ser enviado agora ou o dono ainda não tinha entrado). Copie e mande para o dono.`,
     };
   }
   return { sucesso: existenteOuEnviado(dados.data.email) };

@@ -114,7 +114,7 @@ export function FormConvidarDono({ empresa }: { empresa: string }) {
           <Link2 className="size-4" aria-hidden="true" /> Gerar link para mandar pelo WhatsApp
         </button>
       </div>
-      <p className="text-xs text-white/60">Se o e-mail não sair, o link é criado sozinho. O link vale 1 hora e só pode ser usado uma vez.</p>
+      <p className="text-xs text-white/60">Se o e-mail não sair, o link é criado sozinho. O link vale 24 horas e só pode ser usado uma vez. Se o dono ainda não entrou e o link venceu, gere outro aqui com o mesmo e-mail.</p>
     </form>
   );
 }
@@ -122,7 +122,7 @@ export function FormConvidarDono({ empresa }: { empresa: string }) {
 /** Link do convite: copiar ou abrir no WhatsApp. É uma chave de entrada: mandar só para o dono. */
 function LinkConvite({ link }: { link: string }) {
   const [copiado, setCopiado] = useState(false);
-  const texto = `Olá! Seu acesso ao Ponto.IA está pronto. Abra este link para criar sua senha (vale 1 hora): ${link}`;
+  const texto = `Olá! Seu acesso ao Ponto.IA está pronto. Abra este link para criar sua senha (vale 24 horas): ${link}`;
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-white/15 bg-black/30 p-3">
       <label className="flex flex-col gap-1.5 text-sm font-medium">

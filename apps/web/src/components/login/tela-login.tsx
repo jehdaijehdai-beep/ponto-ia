@@ -10,7 +10,7 @@ import { obterBranding, resolverSlug } from "@/lib/branding";
 const MENSAGENS: Record<string, { tipo: "sucesso" | "info"; texto: string }> = {
   "senha-alterada": { tipo: "sucesso", texto: "Senha alterada. Entre com a nova senha." },
   "link-enviado": { tipo: "info", texto: "Se o e-mail estiver cadastrado, você receberá um link em instantes." },
-  "link-invalido": { tipo: "info", texto: "O link expirou ou já foi usado. Solicite um novo." },
+  "link-invalido": { tipo: "info", texto: "O link expirou ou já foi usado. Peça um novo link a quem enviou o convite, ou use “Esqueci minha senha”." },
 };
 
 /** Tela de login compartilhada por /login e /{slug-da-empresa}. */
