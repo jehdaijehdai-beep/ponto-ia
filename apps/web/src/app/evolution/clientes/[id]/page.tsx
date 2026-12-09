@@ -44,7 +44,7 @@ export default async function PaginaCliente({ params, searchParams }: { params: 
 
       {/* Mensagens fixas: o texto nunca vem da URL, só a escolha de qual mostrar. */}
       {sp.criado === "1" && <MensagemEvo tipo="sucesso">Cliente cadastrado e convite enviado ao dono.</MensagemEvo>}
-      {sp.convite === "falhou" && <MensagemEvo tipo="erro">Cliente cadastrado, mas o convite do dono não foi enviado. Tente de novo abaixo.</MensagemEvo>}
+      {sp.convite === "falhou" && <MensagemEvo tipo="erro">Cliente cadastrado, mas o e-mail de convite do dono não saiu (limite de e-mails). Abaixo, em “Convidar o dono”, use “Gerar link para mandar pelo WhatsApp”.</MensagemEvo>}
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">

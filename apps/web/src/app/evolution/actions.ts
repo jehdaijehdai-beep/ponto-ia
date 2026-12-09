@@ -10,7 +10,8 @@ import { obterOrigem } from "@/lib/origem";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { criarInstanciaUazapi, servidorPermitido, Uazapi } from "@/lib/whatsapp/provedor";
 
-export type EstadoEvolution = { erro?: string; sucesso?: string };
+/** `link`: convite para copiar e mandar ao dono (quando o e-mail não sai). */
+export type EstadoEvolution = { erro?: string; sucesso?: string; link?: string };
 
 function mensagemDoBanco(erro: { code?: string; message: string } | null, padrao: string): string {
   if (erro?.code === "P0001") return erro.message;
@@ -23,28 +24,78 @@ const nomePessoa = z.string().trim().min(2, "Informe o nome do dono.").max(120);
 
 type Sessao = Awaited<ReturnType<typeof exigirEvolution>>;
 
-/** Convida o dono do cliente (cria a conta no Auth se ainda não existir) e liga à empresa. */
-async function convidarDonoDe(sessao: Sessao, empresaId: string, nome: string, emailDono: string): Promise<string | null> {
+type Admin = ReturnType<typeof criarClienteAdmin>;
+type ResultadoConvite = { erro?: string; link?: string };
+
+/** Link de entrada no mesmo formato do e-mail de convite (passa por /auth/confirm). */
+function linkDeEntrada(origem: string, tokenHash: string, tipo: "invite" | "recovery"): string {
+  const u = new URL("/auth/confirm", origem);
+  u.searchParams.set("token_hash", tokenHash);
+  u.searchParams.set("type", tipo);
+  u.searchParams.set("next", "/redefinir-senha");
+  return u.toString();
+}
+
+/**
+ * Cria o convite sem mandar e-mail e devolve o link (vale 1 hora, uso único).
+ * Se a conta já foi criada antes (e-mail que não saiu), devolve o link para definir a senha.
+ */
+async function gerarLinkConvite(admin: Admin, email: string, nome: string, origem: string) {
+  const redirectTo = `${origem}/redefinir-senha`;
+  const convite = await admin.auth.admin.generateLink({ type: "invite", email, options: { data: { nome }, redirectTo } });
+  if (!convite.error && convite.data.user) {
+    return { usuarioId: convite.data.user.id, contaNova: true, link: linkDeEntrada(origem, convite.data.properties.hashed_token, "invite") };
+  }
+  const senha = await admin.auth.admin.generateLink({ type: "recovery", email, options: { redirectTo } });
+  if (!senha.error && senha.data.user) {
+    return { usuarioId: senha.data.user.id, contaNova: false, link: linkDeEntrada(origem, senha.data.properties.hashed_token, "recovery") };
+  }
+  return null;
+}
+
+/**
+ * Convida o dono do cliente (cria a conta no Auth se ainda não existir) e liga à empresa.
+ * `porLink`: não manda e-mail, devolve o link. `reserva`: se o e-mail não sair, devolve o link.
+ */
+async function convidarDonoDe(
+  sessao: Sessao,
+  empresaId: string,
+  nome: string,
+  emailDono: string,
+  o: { porLink?: boolean; reserva?: boolean } = {},
+): Promise<ResultadoConvite> {
   // Criar conta no Auth e procurar conta pelo e-mail só é possível com a chave secreta (servidor).
   const admin = criarClienteAdmin();
+  const origem = await obterOrigem();
   const { data: existente } = await admin.from("usuarios").select("id").eq("email", emailDono).maybeSingle();
   let usuarioId = existente?.id as string | undefined;
   let contaNova = false;
+  let link: string | undefined;
   if (!usuarioId) {
-    const { data, error } = await admin.auth.admin.inviteUserByEmail(emailDono, { data: { nome }, redirectTo: `${await obterOrigem()}/redefinir-senha` });
-    if (error || !data.user) {
-      return error?.code === "over_email_send_rate_limit" ? "Muitos e-mails enviados agora. Tente de novo em alguns minutos." : "Não foi possível enviar o convite.";
+    let falhaEmail: string | undefined;
+    if (!o.porLink) {
+      const { data, error } = await admin.auth.admin.inviteUserByEmail(emailDono, { data: { nome }, redirectTo: `${origem}/redefinir-senha` });
+      if (!error && data.user) {
+        usuarioId = data.user.id;
+        contaNova = true;
+      } else {
+        falhaEmail = error?.code === "over_email_send_rate_limit" ? "Muitos e-mails enviados agora. Tente de novo em alguns minutos." : "Não foi possível enviar o convite.";
+        if (!o.reserva) return { erro: falhaEmail };
+      }
     }
-    usuarioId = data.user.id;
-    contaNova = true;
+    if (!usuarioId) {
+      const gerado = await gerarLinkConvite(admin, emailDono, nome, origem);
+      if (!gerado) return { erro: falhaEmail ?? "Não foi possível criar o convite." };
+      ({ usuarioId, contaNova, link } = gerado);
+    }
   }
   // O vínculo é feito com a sessão da equipe Evolution: o banco confere a permissão e registra o autor.
   const { error } = await sessao.supabase.rpc("evolution_vincular_dono", { p_empresa: empresaId, p_usuario: usuarioId });
   if (error) {
-    if (contaNova) await admin.auth.admin.deleteUser(usuarioId);
-    return mensagemDoBanco(error, "Não foi possível ligar o dono ao cliente.");
+    if (contaNova) await admin.auth.admin.deleteUser(usuarioId!);
+    return { erro: mensagemDoBanco(error, "Não foi possível ligar o dono ao cliente.") };
   }
-  return null;
+  return { link };
 }
 
 const esquemaCliente = z.object({
@@ -83,10 +134,13 @@ export async function criarCliente(_anterior: EstadoEvolution, formData: FormDat
   });
   if (error || !id) return { erro: mensagemDoBanco(error, "Não foi possível cadastrar o cliente.") };
 
-  const falhaConvite = await convidarDonoDe(sessao, id as string, d.donoNome, d.donoEmail);
+  // Aqui só por e-mail: o link não pode ir pela URL. Se o e-mail não sair, a tela do cliente oferece o link.
+  const convite = await convidarDonoDe(sessao, id as string, d.donoNome, d.donoEmail);
   revalidatePath("/evolution", "layout");
-  redirect(`/evolution/clientes/${id}?${falhaConvite ? "convite=falhou" : "criado=1"}`);
+  redirect(`/evolution/clientes/${id}?${convite.erro ? "convite=falhou" : "criado=1"}`);
 }
+
+const existenteOuEnviado = (e: string) => `Pronto: ${e} já pode entrar. Se a conta é nova, o convite foi enviado por e-mail.`;
 
 const esquemaConvite = z.object({ empresa: z.uuid(), nome: nomePessoa, email });
 
@@ -94,10 +148,19 @@ export async function convidarDono(_anterior: EstadoEvolution, formData: FormDat
   const sessao = await exigirEvolution();
   const dados = esquemaConvite.safeParse({ empresa: formData.get("empresa"), nome: formData.get("nome"), email: formData.get("email") });
   if (!dados.success) return { erro: dados.error.issues[0]?.message ?? "Dados inválidos." };
-  const erro = await convidarDonoDe(sessao, dados.data.empresa, dados.data.nome, dados.data.email);
-  if (erro) return { erro };
+  const porLink = formData.get("modo") === "link";
+  const r = await convidarDonoDe(sessao, dados.data.empresa, dados.data.nome, dados.data.email, { porLink, reserva: true });
+  if (r.erro) return { erro: r.erro };
   revalidatePath(`/evolution/clientes/${dados.data.empresa}`);
-  return { sucesso: `Convite enviado para ${dados.data.email}.` };
+  if (r.link) {
+    return {
+      link: r.link,
+      sucesso: porLink
+        ? `Convite criado para ${dados.data.email}. Copie o link abaixo e mande para o dono.`
+        : `O e-mail não pôde ser enviado agora, então criamos o convite por link para ${dados.data.email}. Copie e mande para o dono.`,
+    };
+  }
+  return { sucesso: existenteOuEnviado(dados.data.email) };
 }
 
 const esquemaSituacao = z.object({

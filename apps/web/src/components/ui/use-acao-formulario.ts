@@ -13,7 +13,9 @@ export function useAcaoFormulario<S>(acao: (anterior: Awaited<S>, dados: FormDat
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const dados = new FormData(e.currentTarget);
+    // Inclui o botão clicado (name/value), para formulários com mais de um botão de envio.
+    const botao = (e.nativeEvent as SubmitEvent).submitter;
+    const dados = new FormData(e.currentTarget, botao instanceof HTMLButtonElement && botao.name ? botao : null);
     iniciar(() => despachar(dados));
   }
 

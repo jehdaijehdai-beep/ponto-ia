@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, CircleCheck, CirclePause, CirclePlay, CircleX, Loader2, Send, Trash2 } from "lucide-react";
+import { CalendarClock, Check, CircleCheck, CirclePause, CirclePlay, CircleX, Copy, Link2, Loader2, MessageCircle, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { convidarDono, excluirCliente, mudarSituacao, type EstadoEvolution } from "@/app/evolution/actions";
 import { EVO, MensagemEvo, type StatusEmpresa } from "@/components/evolution/ui";
@@ -93,6 +93,7 @@ export function FormConvidarDono({ empresa }: { empresa: string }) {
     <form onSubmit={onSubmit} className="flex flex-col gap-3">
       {estado.erro && <MensagemEvo tipo="erro">{estado.erro}</MensagemEvo>}
       {estado.sucesso && <MensagemEvo tipo="sucesso">{estado.sucesso}</MensagemEvo>}
+      {estado.link && <LinkConvite key={estado.link} link={estado.link} />}
       <input type="hidden" name="empresa" value={empresa} />
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1.5 text-sm font-medium">
@@ -104,13 +105,46 @@ export function FormConvidarDono({ empresa }: { empresa: string }) {
           <input name="email" type="email" required maxLength={254} className={EVO.campo} autoComplete="off" />
         </label>
       </div>
-      <div>
-        <button type="submit" disabled={pendente} className={EVO.botao}>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" name="modo" value="email" disabled={pendente} className={EVO.botao}>
           {pendente ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Send className="size-4" aria-hidden="true" />}
-          Enviar convite
+          Enviar convite por e-mail
+        </button>
+        <button type="submit" name="modo" value="link" disabled={pendente} className={EVO.botaoSecundario}>
+          <Link2 className="size-4" aria-hidden="true" /> Gerar link para mandar pelo WhatsApp
         </button>
       </div>
+      <p className="text-xs text-white/60">Se o e-mail não sair, o link é criado sozinho. O link vale 1 hora e só pode ser usado uma vez.</p>
     </form>
+  );
+}
+
+/** Link do convite: copiar ou abrir no WhatsApp. É uma chave de entrada: mandar só para o dono. */
+function LinkConvite({ link }: { link: string }) {
+  const [copiado, setCopiado] = useState(false);
+  const texto = `Olá! Seu acesso ao Ponto.IA está pronto. Abra este link para criar sua senha (vale 1 hora): ${link}`;
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-white/15 bg-black/30 p-3">
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        Link do convite (mande só para o dono)
+        <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} className={`${EVO.campo} font-mono text-xs`} />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={EVO.botaoSecundario}
+          onClick={async () => {
+            await navigator.clipboard.writeText(link);
+            setCopiado(true);
+          }}
+        >
+          {copiado ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />} {copiado ? "Copiado" : "Copiar link"}
+        </button>
+        <a href={`https://wa.me/?text=${encodeURIComponent(texto)}`} target="_blank" rel="noopener noreferrer" className={EVO.botaoSecundario}>
+          <MessageCircle className="size-4" aria-hidden="true" /> Abrir no WhatsApp
+        </a>
+      </div>
+    </div>
   );
 }
 
