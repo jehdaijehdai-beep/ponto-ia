@@ -2,7 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { exigirUsuario } from "@/lib/auth/dal";
+import { exigirUsuario, minhasEmpresas } from "@/lib/auth/dal";
+import { slugValido } from "@/lib/tenant";
 
 export type EstadoRedefinir = { erro?: string };
 
@@ -32,7 +33,11 @@ export async function redefinirSenha(_anterior: EstadoRedefinir, formData: FormD
     return { erro: "Não foi possível alterar a senha. Solicite um novo link." };
   }
 
+  // Quem é de uma empresa só volta para o login com a marca dela (é por lá que vai entrar no dia a dia).
+  const empresas = await minhasEmpresas();
+  const slug = empresas.length === 1 ? empresas[0].slug : null;
+
   // Encerra todas as sessões (inclusive esta) e pede login com a nova senha.
   await supabase.auth.signOut({ scope: "global" });
-  redirect("/login?msg=senha-alterada");
+  redirect(slug && slugValido(slug) ? `/${slug}?msg=senha-alterada` : "/login?msg=senha-alterada");
 }

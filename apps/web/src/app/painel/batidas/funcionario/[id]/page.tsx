@@ -12,8 +12,9 @@ import { ORDEM_TIPOS, TIPOS } from "@/components/quiosque/tipos";
 import { exigirPainel } from "@/lib/auth/dal";
 import { buscarBatidas, diaNoFuso, formatarDia, horaNoFuso, MES_REGEX, porTipo, somarDias, type Batida } from "@/lib/batidas";
 import { apurarDia, type ApuracaoDia } from "@/lib/jornada/apuracao";
+import { textoAlerta } from "@/lib/jornada/alertas";
 import { alertasFuncionamento, feriadosDaFilial, tratamentoDoDia, type HorarioFuncionamento } from "@/lib/jornada/calendario";
-import { ROTULO_LANCAMENTO } from "@/lib/jornada/banco";
+import { resumirExtrato, ROTULO_LANCAMENTO } from "@/lib/jornada/banco";
 import { jornadaVigente } from "@/lib/jornada/jornada";
 import { formatarMinutos, formatarReais } from "@/lib/jornada/regras";
 import { calendarioDsr, custoPeriodo } from "@/lib/jornada/custos";
@@ -470,10 +471,10 @@ export default async function PastaFuncionario({
             ))}
           </dl>
           <details className="mt-3">
-            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">Extrato do mês ({extrato.length} lançamento(s))</summary>
-            {extrato.length ? (
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">Extrato do mês ({resumirExtrato(extrato).length} lançamento(s))</summary>
+            {resumirExtrato(extrato).length ? (
               <ul className="divide-y divide-border text-sm">
-                {extrato.map((l) => (
+                {resumirExtrato(extrato).map((l) => (
                   <li key={l.id} className="flex items-start gap-2 py-2">
                     <span className="w-12 shrink-0 font-semibold tabular-nums">{formatarDia(l.data, { day: "2-digit", month: "2-digit" })}</span>
                     <span className="min-w-0 flex-1 text-muted-foreground">
@@ -507,7 +508,7 @@ export default async function PastaFuncionario({
               <li key={i} className="flex gap-2">
                 <span className="w-12 shrink-0 font-semibold tabular-nums">{formatarDia(d, { day: "2-digit", month: "2-digit" })}</span>
                 <span className="flex min-w-0 flex-col gap-1.5 text-muted-foreground">
-                  {texto}
+                  {textoAlerta(texto)}
                   {podeEscalar && !fechamento && texto.startsWith("Trabalho em") && !compensacoes.has(d) && (
                     <BotaoCompensar funcionario={f.id} dataRepouso={d} opcoes={opcoesCompensacao(d)} />
                   )}

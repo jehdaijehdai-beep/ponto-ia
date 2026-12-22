@@ -5,9 +5,11 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { exigirPerfil, PODE_GERENCIAR } from "@/lib/auth/dal";
 import { obterOrigem } from "@/lib/origem";
+import { gerarLinkConvite } from "@/lib/auth/link-convite";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 
-export type EstadoEquipe = { erro?: string; sucesso?: string };
+/** `link`: convite para copiar e mandar (quando o e-mail não sai). */
+export type EstadoEquipe = { erro?: string; sucesso?: string; link?: string };
 
 const perfis = z.enum(["dono", "admin", "rh", "gestor", "contador"]);
 
@@ -43,19 +45,19 @@ export async function convidarMembro(_anterior: EstadoEquipe, formData: FormData
 
   let usuarioId = existente?.id as string | undefined;
   let contaNova = false;
+  let link: string | undefined;
   if (!usuarioId) {
-    const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
-      data: { nome },
-      redirectTo: `${await obterOrigem()}/redefinir-senha`,
-    });
-    if (error || !data.user) {
-      if (error?.code === "over_email_send_rate_limit") {
-        return { erro: "Muitos e-mails enviados agora. Tente de novo em alguns minutos." };
-      }
-      return { erro: "Não foi possível enviar o convite. Tente novamente." };
+    const origem = await obterOrigem();
+    const { data, error } = await admin.auth.admin.inviteUserByEmail(email, { data: { nome }, redirectTo: `${origem}/redefinir-senha` });
+    if (!error && data.user) {
+      usuarioId = data.user.id;
+      contaNova = true;
+    } else {
+      // E-mail não saiu (limite ou falha do envio): cria o convite por link para mandar pelo WhatsApp.
+      const gerado = await gerarLinkConvite(admin, email, nome, origem);
+      if (!gerado) return { erro: "Não foi possível enviar o convite. Tente novamente." };
+      ({ usuarioId, contaNova, link } = gerado);
     }
-    usuarioId = data.user.id;
-    contaNova = true;
   }
 
   // O vínculo é criado com a sessão de quem convida: o banco aplica as regras e audita o autor.
@@ -67,11 +69,14 @@ export async function convidarMembro(_anterior: EstadoEquipe, formData: FormData
   });
 
   if (error) {
-    if (contaNova) await admin.auth.admin.deleteUser(usuarioId); // não deixa conta órfã
+    if (contaNova) await admin.auth.admin.deleteUser(usuarioId!); // não deixa conta órfã
     return { erro: mensagemDoBanco(error, "Não foi possível adicionar à equipe.") };
   }
 
   revalidatePath("/painel/equipe");
+  if (link) {
+    return { link, sucesso: `O e-mail não pôde ser enviado agora, então criamos o convite por link para ${email}. Copie e mande para a pessoa.` };
+  }
   return {
     sucesso: contaNova
       ? `Convite enviado para ${email}.`

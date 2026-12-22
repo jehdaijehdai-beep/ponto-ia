@@ -19,9 +19,11 @@ import {
 import type { Metadata } from "next";
 import Link from "next/link";
 import { GraficoPresenca, ListaDestaque, SeloSituacao } from "@/components/painel/central-dia";
-import { exigirPainel, OPERAM } from "@/lib/auth/dal";
+import { PrimeirosPassos, type PassoInicio } from "@/components/painel/primeiros-passos";
+import { exigirPainel, OPERAM, PODE_GERENCIAR } from "@/lib/auth/dal";
 import { buscarBatidas, diaNoFuso, horaNoFuso, somarDias } from "@/lib/batidas";
 import { rotuloFuso } from "@/lib/filiais";
+import { batidasAMenos } from "@/lib/jornada/alertas";
 import { feriadosDaFilial, tratamentoDoDia } from "@/lib/jornada/calendario";
 import { estadoDoDia } from "@/lib/jornada/escala";
 import { COLUNAS_DIA_APURADO, type DiaApurado } from "@/lib/jornada/horas-mes";
@@ -70,6 +72,8 @@ export default async function PaginaPainel() {
     { count: atestadosPendentes },
     { count: correcoesPendentes },
     { count: offlineRecusadas },
+    { data: regrasSalvas },
+    { count: feriadosProprios },
   ] = await Promise.all([
     supabase.from("filiais").select("id, nome, fuso, ativo").eq("empresa_id", eid).order("nome"),
     supabase.from("funcionarios").select("id, nome, cargo, filial_id, data_admissao").eq("empresa_id", eid).eq("ativo", true).order("nome").returns<Func[]>(),
@@ -82,11 +86,11 @@ export default async function PaginaPainel() {
     carregarRegras(supabase, eid),
     supabase
       .from("apuracao_diaria")
-      .select(`funcionario_id, ${COLUNAS_DIA_APURADO}`)
+      .select(`funcionario_id, alertas, ${COLUNAS_DIA_APURADO}`)
       .eq("empresa_id", eid)
       .gte("data", desdeApuracao)
       .lt("data", hoje)
-      .returns<(DiaApurado & { funcionario_id: string })[]>(),
+      .returns<(DiaApurado & { funcionario_id: string; alertas: string[] | null })[]>(),
     carregarSaldos(supabase, eid),
     opera
       ? supabase.from("tratamentos_situacao").select("id", { count: "exact", head: true }).eq("empresa_id", eid).eq("status", "pendente")
@@ -97,6 +101,8 @@ export default async function PaginaPainel() {
     opera
       ? supabase.from("quiosque_offline_recusas").select("id", { count: "exact", head: true }).eq("empresa_id", eid).gte("criado_em", new Date(agora.getTime() - 7 * 86_400_000).toISOString())
       : Promise.resolve({ count: 0 }),
+    supabase.from("regras_empresa").select("empresa_id").eq("empresa_id", eid).maybeSingle(),
+    supabase.from("feriados").select("id", { count: "exact", head: true }).eq("empresa_id", eid),
   ]);
 
   const fusoDe = new Map((filiais ?? []).map((f) => [f.id, f.fuso || FUSO_PADRAO]));
@@ -139,6 +145,10 @@ export default async function PaginaPainel() {
   const diasMes = (apuracao ?? []).filter((d) => d.data >= primeiroMes);
   const incompletos = diasMes.filter((d) => d.situacao === "incompleto");
   const pessoasIncompletas = new Set(incompletos.map((d) => d.funcionario_id));
+  // Batidas a menos que a jornada (ex.: bateu entrada e saída do almoço e não voltou): conta como se
+  // tivesse ido embora. Pode ser esquecimento: o dono confere nos últimos 7 dias.
+  const aMenos = (apuracao ?? []).filter((d) => d.data >= seteDias[0] && d.situacao !== "incompleto" && batidasAMenos(d.alertas));
+  const pessoasAMenos = new Set(aMenos.map((d) => d.funcionario_id));
   const acimaLimite = (apuracao ?? []).filter((d) => d.data >= seteDias[0] && d.extra_min + d.extra_repouso_min > LIMITE_EXTRA_DIA_MIN);
   const bancoVencendo = regras.destino_saldo === "banco" ? saldos.filter((s) => s.a_vencer_30d_min > 0 && nomeFunc.has(s.funcionario_id)) : [];
   // eslint-disable-next-line react-hooks/purity -- página dinâmica: "agora" é lido a cada requisição
@@ -146,6 +156,43 @@ export default async function PaginaPainel() {
   const tabletsSemSinal = (tablets ?? []).filter((t) => !t.ultimo_heartbeat || instante - new Date(t.ultimo_heartbeat).getTime() >= OFFLINE_MS).length;
   const semJornada = por("sem_jornada").length;
   const mes = hoje.slice(0, 7);
+
+  // Empresa começando: o que falta configurar (só para quem gerencia).
+  const passos: PassoInicio[] = PODE_GERENCIAR.includes(empresa.perfil)
+    ? [
+        {
+          feito: !!regrasSalvas,
+          titulo: "Conferir as regras da empresa",
+          detalhe: "Atividade (comércio ou outras), banco de horas ou pagamento, tolerâncias e convenção coletiva.",
+          href: "/painel/adequacao",
+        },
+        {
+          feito: (funcionarios ?? []).length > 0,
+          titulo: "Cadastrar os funcionários",
+          detalhe: "Nome, CPF e data de admissão. Cada um recebe um PIN para o tablet.",
+          href: "/painel/funcionarios",
+        },
+        {
+          feito: (funcionarios ?? []).length > 0 && semJornada === 0,
+          titulo: "Definir a jornada de cada funcionário",
+          detalhe: semJornada ? `${pl(semJornada, "funcionário está", "funcionários estão")} sem jornada: sem ela não há cálculo de horas.` : "Em Funcionários, abra cada um e use a aba Jornada.",
+          href: "/painel/funcionarios",
+        },
+        {
+          feito: (tablets ?? []).length > 0,
+          titulo: "Conectar o tablet",
+          detalhe: "Gere o código em Tablets e digite no tablet, na página do quiosque.",
+          href: "/painel/tablets",
+        },
+        {
+          feito: (feriadosProprios ?? 0) > 0,
+          titulo: "Cadastrar os feriados da cidade e do estado",
+          detalhe: "Os feriados nacionais já vêm prontos; os municipais e estaduais, não.",
+          href: "/painel/feriados",
+          opcional: true,
+        },
+      ]
+    : [];
 
   const pendencias: { icone: LucideIcon; texto: string; href: string | null; grave?: boolean }[] = [];
   if (atestadosPendentes) pendencias.push({ icone: BriefcaseMedical, texto: `${pl(atestadosPendentes, "atestado ou pedido", "atestados ou pedidos")} para aprovar`, href: "/painel/atestados", grave: true });
@@ -155,6 +202,13 @@ export default async function PaginaPainel() {
       icone: Hourglass,
       texto: `${pl(incompletos.length, "dia", "dias")} com batida faltando neste mês${pessoasIncompletas.size > 1 ? ` (${pessoasIncompletas.size} pessoas)` : ""}: fica fora do cálculo até alguém corrigir`,
       href: pessoasIncompletas.size === 1 ? `/painel/batidas/funcionario/${[...pessoasIncompletas][0]}?mes=${mes}` : `/painel/horas?mes=${mes}`,
+      grave: true,
+    });
+  if (aMenos.length)
+    pendencias.push({
+      icone: Hourglass,
+      texto: `${pl(aMenos.length, "dia", "dias")} nos últimos 7 dias com menos batidas que a jornada${pessoasAMenos.size > 1 ? ` (${pessoasAMenos.size} pessoas)` : ""}: confira se alguém esqueceu de bater (já entrou como débito)`,
+      href: pessoasAMenos.size === 1 ? `/painel/batidas/funcionario/${[...pessoasAMenos][0]}?mes=${aMenos[0].data.slice(0, 7)}` : `/painel/horas?mes=${mes}`,
       grave: true,
     });
   if (acimaLimite.length)
@@ -216,6 +270,8 @@ export default async function PaginaPainel() {
           <RefreshCw className="size-4" aria-hidden="true" /> Atualizar
         </Link>
       </div>
+
+      <PrimeirosPassos passos={passos} />
 
       <section aria-label="Agora" className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">
         {cartoes.map(({ titulo, valor, nota, icone: Icone, href, destaque }) => (

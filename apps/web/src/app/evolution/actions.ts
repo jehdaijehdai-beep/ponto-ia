@@ -7,6 +7,7 @@ import { exigirEvolution } from "@/lib/auth/dal";
 import { serverEnv } from "@/lib/env.server";
 import { origemDoSite } from "@/lib/fechamento/servidor";
 import { obterOrigem } from "@/lib/origem";
+import { gerarLinkConvite, linkDeEntrada } from "@/lib/auth/link-convite";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { criarInstanciaUazapi, servidorPermitido, Uazapi } from "@/lib/whatsapp/provedor";
 
@@ -24,34 +25,7 @@ const nomePessoa = z.string().trim().min(2, "Informe o nome do dono.").max(120);
 
 type Sessao = Awaited<ReturnType<typeof exigirEvolution>>;
 
-type Admin = ReturnType<typeof criarClienteAdmin>;
 type ResultadoConvite = { erro?: string; link?: string };
-
-/** Link de entrada no mesmo formato do e-mail de convite (passa por /auth/confirm). */
-function linkDeEntrada(origem: string, tokenHash: string, tipo: "invite" | "recovery"): string {
-  const u = new URL("/auth/confirm", origem);
-  u.searchParams.set("token_hash", tokenHash);
-  u.searchParams.set("type", tipo);
-  u.searchParams.set("next", "/redefinir-senha");
-  return u.toString();
-}
-
-/**
- * Cria o convite sem mandar e-mail e devolve o link (vale 24 horas, uso único).
- * Se a conta já foi criada antes (e-mail que não saiu), devolve o link para definir a senha.
- */
-async function gerarLinkConvite(admin: Admin, email: string, nome: string, origem: string) {
-  const redirectTo = `${origem}/redefinir-senha`;
-  const convite = await admin.auth.admin.generateLink({ type: "invite", email, options: { data: { nome }, redirectTo } });
-  if (!convite.error && convite.data.user) {
-    return { usuarioId: convite.data.user.id, contaNova: true, link: linkDeEntrada(origem, convite.data.properties.hashed_token, "invite") };
-  }
-  const senha = await admin.auth.admin.generateLink({ type: "recovery", email, options: { redirectTo } });
-  if (!senha.error && senha.data.user) {
-    return { usuarioId: senha.data.user.id, contaNova: false, link: linkDeEntrada(origem, senha.data.properties.hashed_token, "recovery") };
-  }
-  return null;
-}
 
 /**
  * Convida o dono do cliente (cria a conta no Auth se ainda não existir) e liga à empresa.

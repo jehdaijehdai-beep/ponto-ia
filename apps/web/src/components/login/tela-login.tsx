@@ -8,7 +8,7 @@ import { obterBranding, resolverSlug } from "@/lib/branding";
 
 // Mensagens fixas (nunca exibir texto vindo da URL).
 const MENSAGENS: Record<string, { tipo: "sucesso" | "info"; texto: string }> = {
-  "senha-alterada": { tipo: "sucesso", texto: "Senha alterada. Entre com a nova senha." },
+  "senha-alterada": { tipo: "sucesso", texto: "Senha salva. Agora entre com o seu e-mail e a nova senha." },
   "link-enviado": { tipo: "info", texto: "Se o e-mail estiver cadastrado, você receberá um link em instantes." },
   "link-invalido": { tipo: "info", texto: "O link expirou ou já foi usado. Peça um novo link a quem enviou o convite, ou use “Esqueci minha senha”." },
 };

@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { FormLancamento } from "@/components/banco-horas/form-lancamento";
 import { exigirPainel } from "@/lib/auth/dal";
 import { diaNoFuso, formatarDia, MES_REGEX } from "@/lib/batidas";
-import { ROTULO_LANCAMENTO } from "@/lib/jornada/banco";
+import { resumirExtrato, ROTULO_LANCAMENTO } from "@/lib/jornada/banco";
 import { formatarMinutos } from "@/lib/jornada/regras";
 import { carregarExtrato, carregarRegras, carregarSaldos } from "@/lib/jornada/servidor";
 
@@ -20,13 +20,14 @@ function mesVizinho(mes: string, n: number) {
 }
 
 /** Extrato completo do banco de horas de um funcionário, mês a mês, com saldo corrido. */
-export default async function ExtratoBancoHoras({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ mes?: string }> }) {
+export default async function ExtratoBancoHoras({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ mes?: string; detalhe?: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { supabase, empresa } = await exigirPainel();
   const hoje = diaNoFuso(new Date());
   const mesAtual = hoje.slice(0, 7);
-  const { mes: mesParam } = await searchParams;
+  const { mes: mesParam, detalhe: detalheParam } = await searchParams;
+  const detalhe = detalheParam === "1";
   const mes = mesParam && MES_REGEX.test(mesParam) && mesParam <= mesAtual ? mesParam : mesAtual;
   const primeiro = `${mes}-01`;
   const ultimo = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -42,7 +43,9 @@ export default async function ExtratoBancoHoras({ params, searchParams }: { para
   ]);
   const s = saldos[0] ?? { saldo_antigo_min: 0, saldo_novo_min: 0, saldo_total_min: 0, a_vencer_30d_min: 0 };
   const saldoAnterior = (anteriores ?? []).reduce((t, l) => t + (l.minutos as number), 0);
-  const linhas = extrato.map((l, i) => ({ ...l, corrido: saldoAnterior + extrato.slice(0, i + 1).reduce((t, x) => t + x.minutos, 0) }));
+  // Por padrão o dia aparece com o resultado final; "ver cada lançamento" mostra tudo como foi gravado.
+  const visiveis = detalhe ? extrato.map((l) => ({ ...l, partes: 1 })) : resumirExtrato(extrato);
+  const linhas = visiveis.map((l, i) => ({ ...l, corrido: saldoAnterior + visiveis.slice(0, i + 1).reduce((t, x) => t + x.minutos, 0) }));
   const movimento = extrato.reduce((t, l) => t + l.minutos, 0);
   const corrido = saldoAnterior + movimento;
   const gere = ["dono", "admin", "rh"].includes(empresa.perfil);
@@ -107,9 +110,17 @@ export default async function ExtratoBancoHoras({ params, searchParams }: { para
 
       <div className={`grid gap-5 [&>*]:min-w-0 ${gere ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]" : ""}`}>
         <section aria-labelledby="t-extrato" className="rounded-xl border border-border bg-card">
-          <h2 id="t-extrato" className="border-b border-border px-4 py-3 font-semibold first-letter:uppercase">
-            Extrato de {nomeMes}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+            <h2 id="t-extrato" className="font-semibold first-letter:uppercase">
+              Extrato de {nomeMes}
+            </h2>
+            <Link
+              href={`/painel/banco-horas/${f.id}?mes=${mes}${detalhe ? "" : "&detalhe=1"}`}
+              className="inline-flex min-h-11 items-center rounded text-sm font-medium text-primary underline-offset-4 hover:underline"
+            >
+              {detalhe ? "Ver um resultado por dia" : "Ver cada lançamento"}
+            </Link>
+          </div>
           <div className="flex justify-between border-b border-border bg-muted/40 px-4 py-2 text-sm">
             <span>Saldo anterior</span>
             <span className={`font-semibold tabular-nums ${cor(saldoAnterior)}`}>{sinal(saldoAnterior)}</span>
