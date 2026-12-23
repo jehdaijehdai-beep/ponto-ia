@@ -1,4 +1,6 @@
+import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { LoginShell } from "@/components/login/login-shell";
@@ -18,6 +20,9 @@ export default async function PaginaEntrarPortal({ searchParams }: { searchParam
   const candidato = ((await headers()).get("x-empresa-slug") || empresa || "").toLowerCase();
   const branding = await obterBranding(slugValido(candidato) ? candidato : null);
 
+  // Volta para o login com a marca da empresa (ou o login geral, se não veio de uma empresa).
+  const loginEmpresa = branding ? `/${branding.slug}` : slugValido(candidato) ? `/${candidato}` : "/login";
+
   return (
     <LoginShell
       branding={branding}
@@ -25,6 +30,12 @@ export default async function PaginaEntrarPortal({ searchParams }: { searchParam
       subtitulo={branding ? `Suas batidas, folgas e banco de horas na ${branding.nome}.` : "Suas batidas, folgas e banco de horas."}
     >
       <FormEntrarPortal slug={branding?.slug ?? null} />
+      <Link
+        href={loginEmpresa}
+        className="mt-6 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+      >
+        <ArrowLeft className="size-4" aria-hidden="true" /> Voltar para o login da empresa
+      </Link>
     </LoginShell>
   );
 }

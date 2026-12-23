@@ -35,7 +35,7 @@ export async function TelaLogin({ slugParam, msg }: { slugParam?: string | null;
       <LoginForm slug={branding?.slug ?? null} />
       <p className="mt-6 text-center text-sm text-muted-foreground">
         É funcionário?{" "}
-        <Link href={branding ? `/meu-ponto/entrar?empresa=${branding.slug}` : "/meu-ponto/entrar"} className="font-medium text-primary underline-offset-4 hover:underline">
+        <Link href={slug ? `/meu-ponto/entrar?empresa=${slug}` : "/meu-ponto/entrar"} className="font-medium text-primary underline-offset-4 hover:underline">
           Entre no Meu ponto
         </Link>
       </p>
