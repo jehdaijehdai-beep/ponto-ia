@@ -149,7 +149,7 @@ export function CameraFacial({
           }
         } else {
           // A abertura dos olhos é acompanhada desde o início, para saber a abertura normal da pessoa.
-          const fechouEAbriu = umRosto && l.abertura != null && piscada.registrar(l.abertura);
+          const fechouEAbriu = umRosto && l.abertura != null && piscada.registrar(l.abertura, l.olhosFechados);
           if (inicioPiscar === 0) {
             if (bom) {
               vetorAntes = l.vetor;

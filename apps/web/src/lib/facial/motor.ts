@@ -54,12 +54,41 @@ export function carregarMotor(): Promise<Human> {
       gesture: { enabled: true },
     });
     await human.load();
+    await aquecer(human);
     return human;
   })().catch((e) => {
     motor = null; // deixa tentar de novo
     throw e;
   });
   return motor;
+}
+
+/**
+ * Prepara a placa de vídeo do aparelho: roda cada modelo uma vez com uma imagem vazia.
+ * Sem isso, a primeira leitura de rosto em tablet fraco demora vários segundos (o aparelho
+ * monta os cálculos na hora). O aquecimento da própria biblioteca não serve: usa uma imagem
+ * "data:" que a CSP do site bloqueia.
+ */
+async function aquecer(human: Human) {
+  const tf = human.tf as {
+    zeros: (forma: number[], tipo?: string) => { dispose(): void };
+    dispose: (t: unknown) => void;
+  };
+  for (const modelo of Object.values(human.models.models)) {
+    if (!modelo) continue;
+    try {
+      const entrada = modelo.inputs?.[0];
+      const forma = ((entrada?.shape as number[] | undefined) ?? [1, 64, 64, 3]).map((d: number, i: number) => (d === -1 || d == null ? (i === 0 ? 1 : 64) : d));
+      const vazio = tf.zeros(forma, entrada?.dtype ?? "float32");
+      const saida = modelo.execute(vazio as never);
+      const saidas = Array.isArray(saida) ? saida : [saida];
+      await Promise.all(saidas.map((t) => t.data())); // espera a placa de vídeo terminar
+      tf.dispose(saidas);
+      vazio.dispose();
+    } catch {
+      // Um modelo que não aquece só fica mais lento na primeira leitura.
+    }
+  }
 }
 
 // A biblioteca guarda as opções de cada leitura, então toda leitura diz o modo que quer.

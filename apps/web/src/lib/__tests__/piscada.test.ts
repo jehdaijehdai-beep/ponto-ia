@@ -29,6 +29,16 @@ describe("prova de vida por piscada", () => {
     expect(piscouEm([0.357, 0.355, 0.358, 0.22, 0.356])).toBe(4);
   });
 
+  it("aceita olho só meio fechado no quadro do tablet (queda de 25%)", () => {
+    expect(piscouEm([0.5, 0.52, 0.49, 0.37, 0.5])).toBe(4);
+  });
+
+  it("vale o olho fechado visto pela biblioteca, mesmo com pouca queda na medida", () => {
+    const d = criarDetectorPiscada();
+    const quadros: [number, boolean][] = [[0.5, false], [0.5, false], [0.5, false], [0.45, true], [0.5, false]];
+    expect(quadros.findIndex(([a, f]) => d.registrar(a, f))).toBe(4);
+  });
+
   it("não aceita oscilação normal da leitura (foto parada)", () => {
     expect(piscouEm([0.5, 0.47, 0.53, 0.46, 0.5, 0.44, 0.52, 0.48, 0.51])).toBe(-1);
   });

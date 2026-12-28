@@ -8,10 +8,10 @@
 
 /**
  * Olho "fechado": abertura abaixo desta fração da normal da pessoa. O modelo de pontos do rosto
- * quase nunca "fecha" o olho por inteiro (em testes, olho fechado mediu ~60% do aberto), por isso
- * basta uma queda de 30%.
+ * quase nunca "fecha" o olho por inteiro (em testes, olho fechado mediu ~60% do aberto), e no tablet
+ * lento o quadro costuma pegar o olho só meio fechado, por isso basta uma queda de 25%.
  */
-export const FRACAO_FECHADO = 0.7;
+export const FRACAO_FECHADO = 0.75;
 /** Olho "aberto de novo": abertura acima desta fração da normal. */
 export const FRACAO_ABERTO = 0.85;
 /** Abaixo disto o olho está fechado de qualquer jeito. */
@@ -26,8 +26,11 @@ export function aberturaNormal(amostras: number[]): number | null {
 }
 
 export type DetectorPiscada = {
-  /** Registra a abertura dos olhos de um quadro. Devolve true quando o olho fechou e abriu de novo. */
-  registrar(abertura: number): boolean;
+  /**
+   * Registra a abertura dos olhos de um quadro. Devolve true quando o olho fechou e abriu de novo.
+   * `fechadoPelaBiblioteca`: a própria biblioteca viu os dois olhos fechados neste quadro (vale como fechado).
+   */
+  registrar(abertura: number, fechadoPelaBiblioteca?: boolean): boolean;
   /** Já houve um quadro de olho fechado (falta abrir). */
   readonly fechou: boolean;
 };
@@ -36,13 +39,13 @@ export function criarDetectorPiscada(): DetectorPiscada {
   const amostras: number[] = [];
   let fechou = false;
   return {
-    registrar(abertura) {
+    registrar(abertura, fechadoPelaBiblioteca = false) {
       if (!Number.isFinite(abertura) || abertura < 0) return false;
       const normal = aberturaNormal(amostras);
       amostras.push(abertura);
       if (amostras.length > 60) amostras.shift();
       if (normal === null || normal <= 0) return false;
-      if (abertura < normal * FRACAO_FECHADO || abertura < FECHADO_ABSOLUTO) {
+      if (fechadoPelaBiblioteca || abertura < normal * FRACAO_FECHADO || abertura < FECHADO_ABSOLUTO) {
         fechou = true;
         return false;
       }
