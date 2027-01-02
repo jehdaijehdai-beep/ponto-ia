@@ -72,6 +72,9 @@ export function FormPlano({ plano }: { plano?: PlanoCatalogo }) {
         <label className="flex min-h-11 items-center gap-2 text-sm">
           <input type="checkbox" name="aparencia" defaultChecked={plano?.aparencia} className="size-5 accent-[#afc326]" /> Login personalizado (Aparência)
         </label>
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input type="checkbox" name="biometria" defaultChecked={plano?.biometria ?? true} className="size-5 accent-[#afc326]" /> Biometria facial (confere o rosto no tablet)
+        </label>
       </fieldset>
       {!novo && (
         <label className="flex max-w-xs flex-col gap-1.5 text-sm font-medium">
@@ -88,6 +91,8 @@ export function FormPlano({ plano }: { plano?: PlanoCatalogo }) {
     </form>
   );
 }
+
+const ROTULO_MODULO = { whatsapp: "WhatsApp", aparencia: "Login personalizado", biometria: "Biometria facial" } as const;
 
 const opcaoModulo = (valor: boolean | undefined) => (valor === undefined ? "" : valor ? "sim" : "nao");
 
@@ -119,10 +124,10 @@ export function FormPlanoCliente({ empresa, recursos, planos }: { empresa: strin
           <CampoLimite nome="limFiliais" rotulo="Filiais" valor={a.limite_filiais} ajuda="Do plano" />
           <CampoLimite nome="limTablets" rotulo="Tablets" valor={a.limite_tablets} ajuda="Do plano" />
         </div>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          {(["whatsapp", "aparencia"] as const).map((m) => (
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          {(["whatsapp", "aparencia", "biometria"] as const).map((m) => (
             <label key={m} className="flex flex-col gap-1.5 text-sm font-medium">
-              {m === "whatsapp" ? "WhatsApp" : "Login personalizado"}
+              {ROTULO_MODULO[m]}
               <select name={m} defaultValue={opcaoModulo(a[m])} className={EVO.campo}>
                 <option value="">Do plano</option>
                 <option value="sim">Liberado</option>

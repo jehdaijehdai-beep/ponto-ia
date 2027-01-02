@@ -35,6 +35,7 @@ export type PlanoCatalogo = {
   limite_tablets: number | null;
   whatsapp: boolean;
   aparencia: boolean;
+  biometria: boolean;
   ativo: boolean;
   clientes: number;
 };
@@ -48,7 +49,8 @@ export type RecursosCliente = {
   limite_tablets: number | null;
   whatsapp: boolean;
   aparencia: boolean;
-  ajustes: Partial<{ limite_funcionarios: number; limite_filiais: number; limite_tablets: number; whatsapp: boolean; aparencia: boolean }>;
+  biometria: boolean;
+  ajustes: Partial<{ limite_funcionarios: number; limite_filiais: number; limite_tablets: number; whatsapp: boolean; aparencia: boolean; biometria: boolean }>;
 };
 
 export type ClienteFicha = Omit<ClienteLista, "dono"> & {

@@ -11,6 +11,8 @@ export type MeuPlano = {
   limite_tablets: number | null;
   whatsapp: boolean;
   aparencia: boolean;
+  /** Biometria facial (conferência do rosto no tablet). */
+  biometria: boolean;
   funcionarios: number;
   filiais: number;
   tablets: number;

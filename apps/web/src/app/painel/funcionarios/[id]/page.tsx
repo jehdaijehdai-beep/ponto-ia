@@ -11,9 +11,11 @@ import { BotaoNovoPin, FormEditarFuncionario } from "@/components/funcionarios/f
 import { FormSalario } from "@/components/funcionarios/form-salario";
 import { FormWhatsapp } from "@/components/funcionarios/form-whatsapp";
 import { FormJornada } from "@/components/jornada/form-jornada";
+import { Aviso } from "@/components/ui/aviso";
 import { EsqueletoBloco } from "@/components/ui/esqueleto";
 import { exigirPerfil } from "@/lib/auth/dal";
 import { diaNoFuso } from "@/lib/batidas";
+import { meuPlano } from "@/lib/plano";
 import { jornadaVigente, ROTULO_TIPO } from "@/lib/jornada/jornada";
 import { formatarMinutos, formatarReais, salarioHora } from "@/lib/jornada/regras";
 import { salarioVigente } from "@/lib/jornada/custos";
@@ -312,6 +314,7 @@ async function AbaAcesso({ supabase, empresaId, f }: { supabase: Supa; empresaId
 }
 
 async function AbaFoto({ supabase, empresaId, usuarioId, f }: { supabase: Supa; empresaId: string; usuarioId: string; f: Func }) {
+  const plano = await meuPlano(empresaId);
   const { data: historico } = await supabase.from("consentimentos").select("forma, criado_em").eq("funcionario_id", f.id).order("criado_em", { ascending: false }).limit(10);
   // Foto de cadastro: link temporário + registro de acesso (LGPD).
   let fotoUrl: string | null = null;
@@ -340,7 +343,14 @@ async function AbaFoto({ supabase, empresaId, usuarioId, f }: { supabase: Supa; 
         <p className="mb-3 text-sm text-muted-foreground">
           Guarda só uma assinatura numérica do rosto, cifrada, que nunca sai do servidor. Ela é apagada se o termo for revogado ou o funcionário for desligado.
         </p>
-        <BiometriaFacial funcionarioId={f.id} consentimento={!!f.consentimento_imagem_em} cadastrada={f.biometria_cadastrada} ativo={f.ativo} />
+        {plano && !plano.biometria ? (
+          <Aviso tipo="info">
+            A biometria facial não faz parte do plano da empresa: o tablet tira só a selfie, sem conferir o rosto. Para contratar, fale com a Evolution Automation.
+            {f.biometria_cadastrada && " O cadastro feito antes continua guardado e volta a valer se o módulo for liberado."}
+          </Aviso>
+        ) : (
+          <BiometriaFacial funcionarioId={f.id} consentimento={!!f.consentimento_imagem_em} cadastrada={f.biometria_cadastrada} ativo={f.ativo} />
+        )}
       </div>
     </section>
   );

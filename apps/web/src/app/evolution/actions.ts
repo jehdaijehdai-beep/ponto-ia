@@ -201,6 +201,7 @@ const esquemaPlanoCliente = z.object({
   limTablets: limite,
   whatsapp: simNao,
   aparencia: simNao,
+  biometria: simNao,
   motivo: z.string().trim().min(3, "Informe o motivo.").max(300),
 });
 
@@ -219,6 +220,7 @@ export async function definirPlanoCliente(_anterior: EstadoEvolution, formData: 
     p_whatsapp: d.whatsapp,
     p_aparencia: d.aparencia,
     p_motivo: d.motivo,
+    p_biometria: d.biometria,
   });
   if (error) return { erro: mensagemDoBanco(error, "Não foi possível salvar o plano.") };
   revalidatePath("/evolution", "layout");
@@ -233,6 +235,7 @@ const esquemaPlano = z.object({
   limTablets: limite,
   whatsapp: z.preprocess((v) => v === "on", z.boolean()),
   aparencia: z.preprocess((v) => v === "on", z.boolean()),
+  biometria: z.preprocess((v) => v === "on", z.boolean()),
   ativo: z.preprocess((v) => v !== "nao", z.boolean()),
 });
 
@@ -251,6 +254,7 @@ export async function salvarPlano(_anterior: EstadoEvolution, formData: FormData
     p_whatsapp: d.whatsapp,
     p_aparencia: d.aparencia,
     p_ativo: d.ativo,
+    p_biometria: d.biometria,
   });
   if (error) return { erro: mensagemDoBanco(error, "Não foi possível salvar o plano.") };
   revalidatePath("/evolution", "layout");
