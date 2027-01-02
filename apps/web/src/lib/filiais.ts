@@ -54,3 +54,16 @@ export function enderecoResumido(e: Endereco | null | undefined): string {
 export function rotuloFuso(valor: string): string {
   return FUSOS.find((f) => f.valor === valor)?.rotulo.split(" — ")[0] ?? valor;
 }
+
+/**
+ * Coordenadas coladas do Google Maps ("-23.550520, -46.633308") ou digitadas com vírgula decimal
+ * ("-23,550520 -46,633308") → latitude e longitude (6 casas, ~10 cm). null se não entender.
+ */
+export function lerCoordenadas(texto: string): { latitude: number; longitude: number } | null {
+  const comVirgula = texto.match(/-?\d+,\d+/g);
+  const numeros = comVirgula?.length === 2 && !texto.includes(".") ? comVirgula.map((n) => n.replace(",", ".")) : texto.match(/-?\d+(?:\.\d+)?/g);
+  if (numeros?.length !== 2) return null;
+  const [latitude, longitude] = numeros.map(Number);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  return { latitude: Math.round(latitude * 1e6) / 1e6, longitude: Math.round(longitude * 1e6) / 1e6 };
+}

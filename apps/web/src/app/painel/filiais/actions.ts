@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { exigirPerfil, PODE_GERENCIAR } from "@/lib/auth/dal";
-import { FUSOS, UFS } from "@/lib/filiais";
+import { FUSOS, lerCoordenadas, UFS } from "@/lib/filiais";
 
 export type EstadoFilial = { erro?: string; sucesso?: string };
 
@@ -114,4 +114,32 @@ export async function salvarHorarioFilial(filial: string, horario: unknown): Pro
   if (!data?.length) return { erro: "Filial não encontrada." };
   revalidatePath(`/painel/filiais/${v.data.filial}`);
   return { sucesso: "Horário de funcionamento salvo." };
+}
+
+const esquemaArea = z.object({
+  filial: z.uuid(),
+  coordenadas: z.string().trim().max(60),
+  raio: z.coerce.number({ error: "Informe o raio em metros." }).int("Use um número inteiro de metros.").min(50, "O raio mínimo é 50 metros.").max(5000, "O raio máximo é 5.000 metros."),
+});
+
+/** Área permitida da filial para a batida pelo celular (centro + raio). Sem coordenadas = remove a área. */
+export async function salvarAreaFilial(_anterior: EstadoFilial, formData: FormData): Promise<EstadoFilial> {
+  const { supabase, empresa } = await exigirPerfil(PODE_GERENCIAR);
+  const v = esquemaArea.safeParse(Object.fromEntries(formData));
+  if (!v.success) return { erro: v.error.issues[0]?.message ?? "Dados inválidos." };
+  let ponto: { latitude: number; longitude: number } | null = null;
+  if (v.data.coordenadas) {
+    ponto = lerCoordenadas(v.data.coordenadas);
+    if (!ponto) return { erro: "Coordenadas inválidas. Use o formato -23.550520, -46.633308." };
+  }
+  const { data, error } = await supabase
+    .from("filiais")
+    .update({ geo_lat: ponto?.latitude ?? null, geo_lng: ponto?.longitude ?? null, raio_m: ponto ? v.data.raio : null })
+    .eq("id", v.data.filial)
+    .eq("empresa_id", empresa.empresa_id)
+    .select("id");
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível salvar a área.") };
+  if (!data?.length) return { erro: "Filial não encontrada." };
+  revalidatePath(`/painel/filiais/${v.data.filial}`);
+  return { sucesso: ponto ? "Área do local de trabalho salva." : "Área removida. As batidas pelo celular ficam sem conferência de local." };
 }

@@ -75,3 +75,21 @@ export async function definirAcessoPortal(_anterior: EstadoLinkPortal, formData:
   revalidatePath(`/painel/funcionarios/${id.data}`);
   return { sucesso: ativo ? "Acesso liberado." : "Acesso bloqueado. O funcionário foi desconectado e o link pendente foi cancelado." };
 }
+
+export type EstadoBatidaCelular = { erro?: string; sucesso?: string };
+
+/** Libera ou desliga a batida pelo celular (Meu ponto) de um funcionário. */
+export async function definirBatidaCelular(_anterior: EstadoBatidaCelular, formData: FormData): Promise<EstadoBatidaCelular> {
+  const { supabase } = await exigirPerfil(["dono", "admin", "rh"]);
+  const id = z.uuid().safeParse(formData.get("funcionario"));
+  if (!id.success) return { erro: "Funcionário inválido." };
+  const liberada = formData.get("liberada") === "sim";
+  const { error } = await supabase.rpc("definir_batida_celular", { p_funcionario: id.data, p_liberada: liberada });
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível salvar.") };
+  revalidatePath(`/painel/funcionarios/${id.data}`);
+  return {
+    sucesso: liberada
+      ? "Batida pelo celular liberada. O botão \"Bater ponto\" aparece no Meu ponto do funcionário."
+      : "Batida pelo celular desligada. O funcionário volta a bater só no tablet.",
+  };
+}

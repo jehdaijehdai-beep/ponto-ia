@@ -1,7 +1,7 @@
 import { HorarioBatida } from "@/components/batidas/horario-batida";
 import { TIPOS, type TipoMarcacao } from "@/components/quiosque/tipos";
 import type { Ajuste } from "@/lib/ajustes";
-import { horaNoFuso, ROTULO_METODO, ROTULO_ROSTO, type Batida } from "@/lib/batidas";
+import { horaNoFuso, ROTULO_LOCAL, ROTULO_METODO, ROTULO_ROSTO, type Batida } from "@/lib/batidas";
 
 type Props = {
   batidas: Batida[];
@@ -26,6 +26,10 @@ export function CelulaBatidas({ batidas, tipo, nome, dia, ajustes = [] }: Props)
         const textoRosto = rosto
           ? `${ROTULO_ROSTO[rosto.resultado]}${rosto.similaridade != null ? ` (${Math.round(Number(rosto.similaridade) * 100)}%)` : ""}`
           : null;
+        const local = b.marcacoes_celular;
+        const textoLocal = local
+          ? `${ROTULO_LOCAL[local.situacao]}${local.distancia_m != null ? ` (a ${local.distancia_m} m${local.precisao_m != null ? `, precisão ${local.precisao_m} m` : ""})` : ""}`
+          : null;
         return (
           <span key={b.id} className={st === "aprovado" ? "line-through opacity-60" : ""}>
             <HorarioBatida
@@ -34,7 +38,7 @@ export function CelulaBatidas({ batidas, tipo, nome, dia, ajustes = [] }: Props)
               temFoto={!!b.foto_path}
               conferencia={b.conferencias_foto?.status ?? null}
               titulo={`${nome} — ${TIPOS[tipo].rotulo} ${hora} — ${dia}`}
-              detalhes={[`NSR ${b.nsr}`, ROTULO_METODO[b.metodo_identificacao], textoRosto, b.dispositivos?.nome, b.offline && "feita sem internet"].filter(Boolean).join(" · ")}
+              detalhes={[`NSR ${b.nsr}`, ROTULO_METODO[b.metodo_identificacao], textoRosto, textoLocal, b.dispositivos?.nome, b.offline && "feita sem internet"].filter(Boolean).join(" · ")}
             />
             {rosto && rosto.resultado !== "sem_cadastro" && (
               <span
@@ -42,6 +46,14 @@ export function CelulaBatidas({ batidas, tipo, nome, dia, ajustes = [] }: Props)
                 title={textoRosto ?? undefined}
               >
                 {rosto.resultado === "confere" ? "rosto ok" : "conferir rosto"}
+              </span>
+            )}
+            {local && (
+              <span
+                className={`ml-1 rounded px-1 text-[11px] font-semibold ${local.situacao === "dentro" ? "bg-slate-100 text-slate-700" : "bg-orange-50 text-orange-800"}`}
+                title={textoLocal ?? undefined}
+              >
+                {local.situacao === "dentro" ? "celular" : local.situacao === "fora" ? "celular · fora da área" : "celular · conferir local"}
               </span>
             )}
             {b.offline && (

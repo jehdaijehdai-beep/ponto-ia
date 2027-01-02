@@ -6,9 +6,9 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  // Câmera só para o próprio site (quiosque e cadastro do rosto). Precisa valer em todas as páginas:
+  // Câmera e localização só para o próprio site (quiosque, cadastro do rosto e batida pelo celular). Precisa valer em todas as páginas:
   // o painel navega sem recarregar, e o navegador mantém a regra da primeira página aberta.
-  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()" },
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self), payment=(), usb=()" },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
 ];
 

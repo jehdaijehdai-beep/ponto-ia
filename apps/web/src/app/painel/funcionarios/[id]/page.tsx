@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AcessoPortal } from "@/components/funcionarios/acesso-portal";
+import { BatidaCelular } from "@/components/funcionarios/batida-celular";
 import { BiometriaFacial } from "@/components/funcionarios/biometria-facial";
 import { FotoCadastro } from "@/components/funcionarios/foto-cadastro";
 import { BotaoNovoPin, FormEditarFuncionario } from "@/components/funcionarios/forms";
@@ -48,12 +49,12 @@ export default async function PaginaFuncionario({ params, searchParams }: { para
 
   const { data: f } = await supabase
     .from("funcionarios")
-    .select("id, nome, cpf_mascarado, filial_id, cargo, departamento, data_admissao, ativo, consentimento_imagem_em, foto_cadastro_path, biometria_cadastrada, whatsapp_optin_em, filiais(nome)")
+    .select("id, nome, cpf_mascarado, filial_id, cargo, departamento, data_admissao, ativo, consentimento_imagem_em, foto_cadastro_path, biometria_cadastrada, whatsapp_optin_em, batida_celular, filiais(nome)")
     .eq("id", id)
     .eq("empresa_id", empresa.empresa_id)
     .maybeSingle<{
       id: string; nome: string; cpf_mascarado: string; filial_id: string; cargo: string | null; departamento: string | null; data_admissao: string | null;
-      ativo: boolean; consentimento_imagem_em: string | null; foto_cadastro_path: string | null; biometria_cadastrada: boolean; whatsapp_optin_em: string | null; filiais: { nome: string } | null;
+      ativo: boolean; consentimento_imagem_em: string | null; foto_cadastro_path: string | null; biometria_cadastrada: boolean; whatsapp_optin_em: string | null; batida_celular: boolean; filiais: { nome: string } | null;
     }>();
   if (!f) notFound();
   const hoje = diaNoFuso(new Date());
@@ -125,7 +126,7 @@ export default async function PaginaFuncionario({ params, searchParams }: { para
 }
 
 type Supa = Awaited<ReturnType<typeof exigirPerfil>>["supabase"];
-type Func = { id: string; nome: string; cpf_mascarado: string; filial_id: string; cargo: string | null; departamento: string | null; data_admissao: string | null; ativo: boolean; consentimento_imagem_em: string | null; foto_cadastro_path: string | null; biometria_cadastrada: boolean; whatsapp_optin_em: string | null };
+type Func = { id: string; nome: string; cpf_mascarado: string; filial_id: string; cargo: string | null; departamento: string | null; data_admissao: string | null; ativo: boolean; consentimento_imagem_em: string | null; foto_cadastro_path: string | null; biometria_cadastrada: boolean; whatsapp_optin_em: string | null; batida_celular: boolean };
 
 async function AbaDados({ supabase, empresaId, f }: { supabase: Supa; empresaId: string; f: Func }) {
   const { data: filiais } = await supabase.from("filiais").select("id, nome").eq("empresa_id", empresaId).eq("ativo", true).order("nome");
@@ -247,11 +248,12 @@ async function AbaSalario({ supabase, empresaId, funcionarioId, hoje }: { supaba
 }
 
 async function AbaAcesso({ supabase, f }: { supabase: Supa; f: Func }) {
-  const [{ data: whatsappMascarado }, { data: portal }] = await Promise.all([
+  const [{ data: whatsappMascarado }, { data: portal }, { data: filial }] = await Promise.all([
     supabase.rpc("whatsapp_funcionario_mascarado", { p_funcionario: f.id }),
     supabase
       .rpc("portal_situacao", { p_funcionario: f.id })
       .maybeSingle<{ tem_conta: boolean; ativo: boolean; ultimo_acesso_em: string | null; convite_expira_em: string | null }>(),
+    supabase.from("filiais").select("geo_lat, geo_lng").eq("id", f.filial_id).maybeSingle<{ geo_lat: number | null; geo_lng: number | null }>(),
   ]);
   return (
     <div className="flex flex-col gap-5">
@@ -275,6 +277,22 @@ async function AbaAcesso({ supabase, f }: { supabase: Supa; f: Func }) {
           <p className="text-sm">Funcionário desligado não acessa o portal.</p>
         )}
       </section>
+      {f.ativo && (
+        <section className={caixa} aria-labelledby="titulo-celular">
+          <h2 id="titulo-celular" className="mb-1 flex items-center gap-2 font-semibold">
+            <Smartphone className="size-4 text-primary" aria-hidden="true" /> Batida pelo celular
+          </h2>
+          <p className="mb-4 text-sm text-muted-foreground">
+            Para quem trabalha fora ou em home office. A batida pede senha e selfie e grava onde foi feita, só naquele momento. Fora da área da filial ela vale do mesmo jeito e fica marcada para conferir.
+          </p>
+          <BatidaCelular
+            funcionarioId={f.id}
+            liberada={f.batida_celular}
+            temAcesso={!!portal?.tem_conta && (portal?.ativo ?? true)}
+            temArea={filial?.geo_lat != null && filial?.geo_lng != null}
+          />
+        </section>
+      )}
       <section className={caixa} aria-labelledby="titulo-whatsapp">
         <h2 id="titulo-whatsapp" className="mb-1 flex items-center gap-2 font-semibold">
           <MessageCircle className="size-4 text-primary" aria-hidden="true" /> WhatsApp

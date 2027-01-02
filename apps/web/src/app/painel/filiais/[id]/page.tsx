@@ -2,6 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { FormAreaFilial } from "@/components/filiais/form-area";
 import { FormFilial } from "@/components/filiais/form-filial";
 import { FormHorarioFilial } from "@/components/filiais/form-horario";
 import { exigirPerfil, PODE_GERENCIAR } from "@/lib/auth/dal";
@@ -16,7 +17,7 @@ export default async function PaginaEditarFilial({ params }: { params: Promise<{
   const { supabase, empresa } = await exigirPerfil(PODE_GERENCIAR);
 
   const [{ data: f }, { count }] = await Promise.all([
-    supabase.from("filiais").select("id, nome, cnpj, fuso, endereco, ativo, horario_funcionamento").eq("id", id).eq("empresa_id", empresa.empresa_id).maybeSingle(),
+    supabase.from("filiais").select("id, nome, cnpj, fuso, endereco, ativo, horario_funcionamento, geo_lat, geo_lng, raio_m").eq("id", id).eq("empresa_id", empresa.empresa_id).maybeSingle(),
     supabase.from("funcionarios").select("id", { count: "exact", head: true }).eq("filial_id", id).eq("ativo", true),
   ]);
   if (!f) notFound();
@@ -36,6 +37,15 @@ export default async function PaginaEditarFilial({ params }: { params: Promise<{
         </h2>
         <p className="mb-4 text-sm text-muted-foreground">Batidas fora deste horário aparecem como alerta na pasta do funcionário.</p>
         <FormHorarioFilial filialId={f.id} inicial={f.horario_funcionamento as HorarioFuncionamento} />
+      </section>
+      <section aria-labelledby="t-area" className="mt-6 rounded-xl border border-border bg-card p-5">
+        <h2 id="t-area" className="text-lg font-semibold">
+          Área do local de trabalho
+        </h2>
+        <p className="mb-4 text-sm text-muted-foreground">
+          Usada na batida pelo celular: o sistema confere se o funcionário estava dentro desta área. Fora dela a batida vale do mesmo jeito e fica marcada para conferir.
+        </p>
+        <FormAreaFilial filialId={f.id} latitude={f.geo_lat == null ? null : Number(f.geo_lat)} longitude={f.geo_lng == null ? null : Number(f.geo_lng)} raio={f.raio_m} />
       </section>
     </div>
   );

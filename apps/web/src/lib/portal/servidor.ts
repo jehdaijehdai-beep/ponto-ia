@@ -59,3 +59,11 @@ export async function carregarAjustes(de: string, ate: string): Promise<MeuAjust
   const { data } = await sessao.supabase.rpc("meus_ajustes", { p_de: de, p_ate: ate });
   return (data ?? []) as MeuAjuste[];
 }
+
+/** A batida pelo celular está liberada para o funcionário logado (o RH liga no cadastro). */
+export async function batidaCelularLiberada(): Promise<boolean> {
+  const sessao = await obterSessao();
+  if (!sessao?.portal) return false;
+  const { data } = await sessao.supabase.rpc("portal_batida_contexto");
+  return (data as { liberada?: boolean } | null)?.liberada === true;
+}

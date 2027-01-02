@@ -1,11 +1,11 @@
-import { CalendarHeart, ChevronRight, FileCheck2, FileSignature, PiggyBank, Sun } from "lucide-react";
+import { CalendarHeart, ChevronRight, FileCheck2, FileSignature, PiggyBank, Smartphone, Sun } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PortalShell, SemAcessoPortal } from "@/components/portal/shell";
 import { diaNoFuso, formatarDia, somarDias } from "@/lib/batidas";
 import { formatarMinutos } from "@/lib/jornada/regras";
 import { batidasPorDia, formatarSaldo, proximasFolgas, ROTULO_BATIDA, tipoDoDia } from "@/lib/portal/resumo";
-import { carregarEspelhos, carregarMeuPonto } from "@/lib/portal/servidor";
+import { batidaCelularLiberada, carregarEspelhos, carregarMeuPonto } from "@/lib/portal/servidor";
 
 export const metadata: Metadata = { title: "Meu ponto", robots: { index: false } };
 
@@ -21,6 +21,7 @@ export default async function PaginaMeuPonto() {
   const folgas = proximasFolgas(d, hoje, somarDias(hoje, 44), 5);
   const saldo = d.banco.saldo_min;
   const aAssinar = (await carregarEspelhos()).filter((e) => !e.decisao);
+  const podeBater = await batidaCelularLiberada();
 
   return (
     <PortalShell empresa={f.empresa} slug={f.slug} aba="hoje">
@@ -30,6 +31,12 @@ export default async function PaginaMeuPonto() {
           {formatarDia(hoje)} · {f.filial}
         </p>
       </div>
+
+      {podeBater && (
+        <Link href="/meu-ponto/bater" className="flex min-h-16 items-center justify-center gap-3 rounded-xl bg-primary px-5 text-lg font-bold text-on-primary hover:brightness-110">
+          <Smartphone className="size-6" aria-hidden="true" /> Bater ponto
+        </Link>
+      )}
 
       {aAssinar.map((e) => {
         const nome = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" }).format(new Date(`${e.competencia.slice(0, 7)}-15T12:00:00Z`));
