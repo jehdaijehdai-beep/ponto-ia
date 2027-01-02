@@ -1,6 +1,6 @@
 # Plano: batida pelo celular com confirmação por digital
 
-Data: 02/01/2027. Situação: **Fase 1 pronta** (02/01/2027). Fases 2 e 3 a fazer.
+Data: 02/01/2027. Situação: **Fases 1 e 2 prontas** (02/01/2027). Fase 3 a fazer.
 
 ## 1. Resumo em poucas linhas
 
@@ -63,6 +63,8 @@ O tablet só conhece as digitais cadastradas nas configurações dele (cabem uma
 - "Ativar batida com digital" no Meu ponto (um ou mais aparelhos por funcionário).
 - A batida passa a pedir só a digital, no lugar de senha + selfie.
 - RH vê e desliga os aparelhos de cada funcionário.
+
+**Feito na Fase 2 (02/01/2027):** chave de acesso (WebAuthn) com `@simplewebauthn/server` e `@simplewebauthn/browser`, leitor do próprio aparelho (`authenticatorAttachment: platform`) e `userVerification: required`. Migration `20270103000035_batida_digital.sql`, teste `034_batida_digital.test.sql`. Tabela `chaves_acesso` (só a chave pública; até 5 celulares ativos; desligar nunca apaga; ativar e desligar vão para a auditoria). Desafio de uso único de 2 minutos em `private.desafios_chave`. Depois de conferir a senha ou a digital, o servidor emite uma confirmação de uso único (`private.confirmacoes_batida`, 2 minutos) e `portal_registrar_batida` só registra com ela (ninguém pula a confirmação chamando a função direto). Ativar a digital pede a senha do Meu ponto. Com a digital não há selfie; `marcacoes_celular.confirmacao` diz se foi `senha` ou `digital`. A chave fica ligada ao endereço em que foi ativada (ponto.jehdai.com.br).
 
 ### Fase 3: refinamentos
 - Relatório de batidas suspeitas (item 5).

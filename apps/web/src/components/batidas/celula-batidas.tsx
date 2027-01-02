@@ -51,7 +51,7 @@ export function CelulaBatidas({ batidas, tipo, nome, dia, ajustes = [] }: Props)
             {local && (
               <span
                 className={`ml-1 rounded px-1 text-[11px] font-semibold ${local.situacao === "dentro" || local.situacao === "externo" ? "bg-slate-100 text-slate-700" : "bg-orange-50 text-orange-800"}`}
-                title={textoLocal ?? undefined}
+                title={[textoLocal, local.confirmacao === "digital" ? "Confirmada pela digital do celular" : "Confirmada com senha e selfie"].filter(Boolean).join(" · ")}
               >
                 {local.situacao === "dentro" ? "celular" : local.situacao === "externo" ? "celular · externo" : local.situacao === "fora" ? "celular · fora da área" : "celular · conferir local"}
               </span>

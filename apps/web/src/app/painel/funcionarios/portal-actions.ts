@@ -97,3 +97,15 @@ export async function definirBatidaCelular(_anterior: EstadoBatidaCelular, formD
       : "Ajuste salvo.",
   };
 }
+
+/** RH desliga a digital de um celular do funcionário (perda, troca ou desligamento). Nunca apaga: fica na auditoria. */
+export async function desligarDigitalFuncionario(_anterior: EstadoBatidaCelular, formData: FormData): Promise<EstadoBatidaCelular> {
+  const { supabase } = await exigirPerfil(["dono", "admin", "rh"]);
+  const chave = z.uuid().safeParse(formData.get("chave"));
+  const funcionario = z.uuid().safeParse(formData.get("funcionario"));
+  if (!chave.success || !funcionario.success) return { erro: "Celular inválido." };
+  const { error } = await supabase.rpc("desligar_chave_acesso", { p_id: chave.data });
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível desligar.") };
+  revalidatePath(`/painel/funcionarios/${funcionario.data}`);
+  return { sucesso: "Digital do celular desligada. Nesse aparelho o funcionário volta a usar senha e selfie." };
+}

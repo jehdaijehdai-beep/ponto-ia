@@ -43,7 +43,7 @@ select ok(private.distancia_m(-23.550520, -46.633308, -23.559520, -46.633308) be
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"c3200000-0000-0000-0000-000000000010","role":"authenticated","aal":"aal1"}', true);
 select is((public.portal_batida_contexto() ->> 'liberada'), 'false', 'Começa desligada');
-select throws_ok(format($$ select public.portal_registrar_batida('entrada', %L, -23.5505, -46.6333, 10) $$, (select valor from t where chave = 'foto_ana')),
+select throws_ok(format($$ select public.portal_registrar_batida('entrada', null, %L, -23.5505, -46.6333, 10) $$, (select valor from t where chave = 'foto_ana')),
   'P0001', 'A batida pelo celular não está liberada para você. Fale com o RH.', 'Sem liberação do RH não bate');
 select throws_ok($$ select public.definir_batida_celular('c3230000-0000-0000-0000-000000000001', true) $$, '42501', null, 'Funcionário não se libera sozinho');
 
@@ -54,19 +54,23 @@ select set_config('request.jwt.claims', '{"sub":"c3200000-0000-0000-0000-0000000
 select throws_ok($$ select public.definir_batida_celular('c3230000-0000-0000-0000-000000000001', true) $$, '42501', null, 'RH sem 2FA não libera');
 select set_config('request.jwt.claims', '{"sub":"c3200000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal2"}', true);
 select lives_ok($$ select public.definir_batida_celular('c3230000-0000-0000-0000-000000000001', true) $$, 'RH com 2FA libera');
+reset role;
+-- Confirmações de senha emitidas pelo servidor (service_role) depois de conferir a senha.
+insert into t select 'tok' || n, public.emitir_confirmacao_batida('c3230000-0000-0000-0000-000000000001', 'senha')::text from generate_series(1, 6) n;
+set local role authenticated;
 
 -- Funcionário liberado
 select set_config('request.jwt.claims', '{"sub":"c3200000-0000-0000-0000-000000000010","role":"authenticated","aal":"aal1"}', true);
 select is((select public.portal_batida_contexto() ->> 'proxima'), 'entrada', 'Sugere a entrada');
 select is((select (public.portal_batida_contexto() ->> 'tem_area')::boolean), true, 'Filial com área');
-select throws_ok(format($$ select public.portal_registrar_batida('entrada', %L) $$, (select valor from t where chave = 'foto_bruno')),
+select throws_ok(format($$ select public.portal_registrar_batida('entrada', (select valor::uuid from t where chave = 'tok1'), %L) $$, (select valor from t where chave = 'foto_bruno')),
   'P0001', 'Foto inválida.', 'Não usa a foto de outra pessoa ou de outra empresa');
-select throws_ok($$ select public.portal_registrar_batida('entrada', null) $$, 'P0001', 'Foto inválida.', 'Selfie é obrigatória');
-select is((select public.portal_registrar_batida('entrada', (select valor from t where chave = 'foto_ana'), -23.551000, -46.633500, 15) ->> 'area'),
+select throws_ok($$ select public.portal_registrar_batida('entrada', (select valor::uuid from t where chave = 'tok1'), null) $$, 'P0001', 'Foto inválida.', 'Selfie é obrigatória');
+select is((select public.portal_registrar_batida('entrada', (select valor::uuid from t where chave = 'tok2'), (select valor from t where chave = 'foto_ana'), -23.551000, -46.633500, 15) ->> 'area'),
   'dentro', 'Bate dentro da área (~60 m)');
-select is((select public.portal_registrar_batida('saida_almoco', (select valor from t where chave = 'foto_ana2'), -23.600000, -46.633308, 20) ->> 'status'),
+select is((select public.portal_registrar_batida('saida_almoco', (select valor::uuid from t where chave = 'tok3'), (select valor from t where chave = 'foto_ana2'), -23.600000, -46.633308, 20) ->> 'status'),
   'recente', 'Logo em seguida: pede confirmação (nunca descarta)');
-select is((select public.portal_registrar_batida('saida_almoco', (select valor from t where chave = 'foto_ana2'), -23.600000, -46.633308, 20, null, null, true) ->> 'area'),
+select is((select public.portal_registrar_batida('saida_almoco', (select valor::uuid from t where chave = 'tok3'), (select valor from t where chave = 'foto_ana2'), -23.600000, -46.633308, 20, null, null, true) ->> 'area'),
   'fora', 'Fora da área: a batida é aceita e marcada');
 select is((select jsonb_array_length(public.meu_ponto(current_date - 1, current_date + 1) -> 'marcacoes')), 2, 'As duas batidas aparecem no Meu ponto');
 select is((select count(*)::int from public.marcacoes_celular), 0, 'Funcionário não lê a tabela de locais');
@@ -86,14 +90,14 @@ select is((public.portal_batida_contexto() ->> 'externa'), 'true', 'Empresa de v
 insert into t values
   ('foto_ana3', 'c3210000-0000-0000-0000-000000000001/c3220000-0000-0000-0000-000000000001/2027-01-02/cc3230000-0000-0000-0000-000000000001-' || gen_random_uuid() || '.jpg'),
   ('foto_ana4', 'c3210000-0000-0000-0000-000000000001/c3220000-0000-0000-0000-000000000001/2027-01-02/cc3230000-0000-0000-0000-000000000001-' || gen_random_uuid() || '.jpg');
-select is((select public.portal_registrar_batida('volta_almoco', (select valor from t where chave = 'foto_ana3'), -22.906847, -43.172897, 10, null, null, true) ->> 'area'),
+select is((select public.portal_registrar_batida('volta_almoco', (select valor::uuid from t where chave = 'tok4'), (select valor from t where chave = 'foto_ana3'), -22.906847, -43.172897, 10, null, null, true) ->> 'area'),
   'externo', 'Longe da filial, empresa externa: registra sem marcar fora da área');
 -- Exceção do funcionário: nesta empresa externa, ele confere a área
 select set_config('request.jwt.claims', '{"sub":"c3200000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal2"}', true);
 select throws_ok($$ select public.definir_batida_celular('c3230000-0000-0000-0000-000000000001', true, 'qualquer') $$, 'P0001', null, 'Jeito inválido é recusado');
 select lives_ok($$ select public.definir_batida_celular('c3230000-0000-0000-0000-000000000001', true, 'area') $$, 'RH define exceção: este confere a área');
 select set_config('request.jwt.claims', '{"sub":"c3200000-0000-0000-0000-000000000010","role":"authenticated","aal":"aal1"}', true);
-select is((select public.portal_registrar_batida('saida', (select valor from t where chave = 'foto_ana4'), -22.906847, -43.172897, 10, null, null, true) ->> 'area'),
+select is((select public.portal_registrar_batida('saida', (select valor::uuid from t where chave = 'tok5'), (select valor from t where chave = 'foto_ana4'), -22.906847, -43.172897, 10, null, null, true) ->> 'area'),
   'fora', 'Com a exceção, volta a conferir a área');
 reset role;
 

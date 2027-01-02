@@ -1,9 +1,10 @@
 "use client";
 
-import { Camera, CheckCircle2, FileCheck2, MapPin, MapPinOff, RefreshCw } from "lucide-react";
+import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
+import { Camera, CheckCircle2, FileCheck2, Fingerprint, KeyRound, MapPin, MapPinOff, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { baterPontoCelular, type ResultadoBatida } from "@/app/meu-ponto/(portal)/bater/actions";
+import { baterPontoCelular, iniciarBatidaDigital, type ResultadoBatida } from "@/app/meu-ponto/(portal)/bater/actions";
 import { ORDEM_TIPOS, TIPOS, type TipoMarcacao } from "@/components/quiosque/tipos";
 import { Aviso } from "@/components/ui/aviso";
 import { Botao } from "@/components/ui/botao";
@@ -148,38 +149,98 @@ const TEXTO_AREA: Record<"fora" | "sem_localizacao" | "sem_area", string> = {
   sem_area: "A empresa ainda não marcou a área do local de trabalho.",
 };
 
-export function BaterPonto({ proxima, temArea }: { proxima: TipoMarcacao; temArea: boolean }) {
+/** Mensagem clara quando o celular não entrega a digital (cancelou, não tem a chave neste aparelho, tempo acabou). */
+function erroDaDigital(e: unknown): string {
+  const nome = e instanceof Error ? e.name : "";
+  if (nome === "NotAllowedError" || nome === "AbortError")
+    return "A digital não foi confirmada. Se este celular ainda não tem a sua digital ativada, ative lá embaixo ou use a senha e a selfie.";
+  if (nome === "SecurityError") return "A digital só funciona no endereço oficial do Meu ponto. Abra o Meu ponto pelo link da empresa.";
+  return "Não foi possível usar a digital neste celular. Use a senha e a selfie.";
+}
+
+export function BaterPonto({ proxima, temArea, temDigital }: { proxima: TipoMarcacao; temArea: boolean; temDigital: boolean }) {
   const [tipo, setTipo] = useState<TipoMarcacao>(proxima);
+  const [modo, setModo] = useState<"digital" | "senha">(temDigital ? "digital" : "senha");
   const [foto, setFoto] = useState<Blob | null>(null);
   const [senha, setSenha] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [resultado, setResultado] = useState<ResultadoBatida | null>(null);
   const { local, tentarDeNovo } = useLocalizacao();
 
-  async function enviar(confirmar = false) {
-    if (!foto || !senha) return;
-    if (!navigator.onLine) {
-      setResultado({ status: "erro", erro: "Sem internet no celular. Conecte-se ou bata o ponto no tablet da empresa." });
-      return;
-    }
-    setEnviando(true);
+  // Navegador sem suporte à digital em sites: vai direto para senha e selfie.
+  useEffect(() => {
+    if (temDigital && !browserSupportsWebAuthn()) queueMicrotask(() => setModo("senha"));
+  }, [temDigital]);
+
+  function formularioBase(confirmar: boolean) {
     const form = new FormData();
     form.set("tipo", tipo);
-    form.set("senha", senha);
-    form.set("foto", foto, "selfie.jpg");
     if (local.estado === "ok") {
       form.set("latitude", String(local.latitude));
       form.set("longitude", String(local.longitude));
       form.set("precisao", String(local.precisao));
     }
     if (confirmar) form.set("confirmar", "sim");
+    return form;
+  }
+
+  async function registrar(montar: () => Promise<FormData | null>) {
+    if (!navigator.onLine) {
+      setResultado({ status: "erro", erro: "Sem internet no celular. Conecte-se ou bata o ponto no tablet da empresa." });
+      return;
+    }
+    setEnviando(true);
     try {
-      setResultado(await baterPontoCelular(form));
+      const form = await montar();
+      if (form) setResultado(await baterPontoCelular(form));
     } catch {
       setResultado({ status: "erro", erro: "Sem conexão. Confira a internet e tente de novo." });
     } finally {
       setEnviando(false);
     }
+  }
+
+  function enviarComSenha(confirmar = false) {
+    if (!foto || !senha) return;
+    return registrar(async () => {
+      const form = formularioBase(confirmar);
+      form.set("senha", senha);
+      form.set("foto", foto, "selfie.jpg");
+      return form;
+    });
+  }
+
+  function enviarComDigital() {
+    return registrar(async () => {
+      const pedido = await iniciarBatidaDigital();
+      if (!pedido.ok) {
+        setResultado({ status: "erro", erro: pedido.erro });
+        return null;
+      }
+      let assinatura;
+      try {
+        assinatura = await startAuthentication({ optionsJSON: pedido.opcoes });
+      } catch (e) {
+        setResultado({ status: "erro", erro: erroDaDigital(e) });
+        return null;
+      }
+      const form = formularioBase(false);
+      form.set("assinatura", JSON.stringify(assinatura));
+      return form;
+    });
+  }
+
+  /** "Registrar mesmo assim": com a digital reusa a confirmação (vale 2 minutos); com senha reenvia tudo. */
+  function confirmarRecente() {
+    if (resultado?.status === "recente" && resultado.confirmacao) {
+      const confirmacao = resultado.confirmacao;
+      return registrar(async () => {
+        const form = formularioBase(true);
+        form.set("confirmacao", confirmacao);
+        return form;
+      });
+    }
+    return enviarComSenha(true);
   }
 
   if (resultado?.status === "ok") {
@@ -210,7 +271,7 @@ export function BaterPonto({ proxima, temArea }: { proxima: TipoMarcacao; temAre
       className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault();
-        void enviar();
+        void (modo === "digital" ? enviarComDigital() : enviarComSenha());
       }}
     >
       {resultado?.status === "erro" && <Aviso tipo="erro">{resultado.erro}</Aviso>}
@@ -218,7 +279,7 @@ export function BaterPonto({ proxima, temArea }: { proxima: TipoMarcacao; temAre
         <Aviso tipo="alerta">
           <p>Você bateu o ponto há {resultado.segundos} segundos. Quer registrar outra batida mesmo assim?</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Botao type="button" onClick={() => void enviar(true)} carregando={enviando}>
+            <Botao type="button" onClick={() => void confirmarRecente()} carregando={enviando}>
               Registrar mesmo assim
             </Botao>
             <Link href="/meu-ponto" className="inline-flex min-h-11 items-center rounded-lg px-4 font-semibold hover:bg-muted">
@@ -277,24 +338,43 @@ export function BaterPonto({ proxima, temArea }: { proxima: TipoMarcacao; temAre
         </p>
       </section>
 
-      <section className="rounded-xl border border-border bg-card p-4" aria-labelledby="titulo-selfie">
-        <h2 id="titulo-selfie" className="mb-2 font-semibold">
-          3. Selfie
-        </h2>
-        <Selfie foto={foto} onFoto={setFoto} />
-      </section>
+      {modo === "digital" ? (
+        <>
+          <Botao type="submit" carregando={enviando} textoCarregando="Confirmando…" disabled={local.estado === "buscando"} className="min-h-14 text-lg">
+            <Fingerprint className="size-6" aria-hidden="true" /> Registrar {TIPOS[tipo].rotulo.toLowerCase()} com a digital
+          </Botao>
+          <p className="-mt-3 text-center text-sm text-muted-foreground">O celular vai pedir a sua digital (ou o rosto ou o PIN da tela).</p>
+          <Botao type="button" variante="fantasma" onClick={() => { setResultado(null); setModo("senha"); }} className="self-center">
+            <KeyRound className="size-4" aria-hidden="true" /> Usar senha e selfie
+          </Botao>
+        </>
+      ) : (
+        <>
+          <section className="rounded-xl border border-border bg-card p-4" aria-labelledby="titulo-selfie">
+            <h2 id="titulo-selfie" className="mb-2 font-semibold">
+              3. Selfie
+            </h2>
+            <Selfie foto={foto} onFoto={setFoto} />
+          </section>
 
-      <section className="rounded-xl border border-border bg-card p-4" aria-labelledby="titulo-senha">
-        <h2 id="titulo-senha" className="mb-2 font-semibold">
-          4. Confirme com a sua senha
-        </h2>
-        <Campo rotulo="Senha do Meu ponto" type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} required />
-      </section>
+          <section className="rounded-xl border border-border bg-card p-4" aria-labelledby="titulo-senha">
+            <h2 id="titulo-senha" className="mb-2 font-semibold">
+              4. Confirme com a sua senha
+            </h2>
+            <Campo rotulo="Senha do Meu ponto" type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} required />
+          </section>
 
-      <Botao type="submit" carregando={enviando} textoCarregando="Registrando…" disabled={!foto || !senha || local.estado === "buscando"} className="min-h-14 text-lg">
-        Registrar {TIPOS[tipo].rotulo.toLowerCase()}
-      </Botao>
-      {!foto && <p className="-mt-3 text-center text-sm text-muted-foreground">Tire a selfie para liberar o botão.</p>}
+          <Botao type="submit" carregando={enviando} textoCarregando="Registrando…" disabled={!foto || !senha || local.estado === "buscando"} className="min-h-14 text-lg">
+            Registrar {TIPOS[tipo].rotulo.toLowerCase()}
+          </Botao>
+          {!foto && <p className="-mt-3 text-center text-sm text-muted-foreground">Tire a selfie para liberar o botão.</p>}
+          {temDigital && (
+            <Botao type="button" variante="fantasma" onClick={() => { setResultado(null); setModo("digital"); }} className="self-center">
+              <Fingerprint className="size-4" aria-hidden="true" /> Usar a digital
+            </Botao>
+          )}
+        </>
+      )}
     </form>
   );
 }

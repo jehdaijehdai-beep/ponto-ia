@@ -18,7 +18,7 @@ export type Batida = {
   /** Conferência do rosto no tablet (só quando o funcionário tem biometria facial). */
   marcacoes_facial: { resultado: ResultadoRosto; similaridade: number | null } | null;
   /** Batida pelo celular (Meu ponto): onde foi feita, só naquele momento. */
-  marcacoes_celular?: { situacao: SituacaoLocal; distancia_m: number | null; precisao_m: number | null } | null;
+  marcacoes_celular?: { situacao: SituacaoLocal; distancia_m: number | null; precisao_m: number | null; confirmacao?: "senha" | "digital" } | null;
 };
 
 export type SituacaoLocal = "dentro" | "fora" | "sem_localizacao" | "sem_area" | "externo";
@@ -83,7 +83,7 @@ export async function buscarBatidas(
 ): Promise<Batida[]> {
   let consulta = supabase
     .from("marcacoes")
-    .select("id, nsr, tipo, data_hora, fuso, metodo_identificacao, offline, foto_path, funcionario_id, dispositivos(nome), conferencias_foto(status), marcacoes_facial(resultado, similaridade), marcacoes_celular(situacao, distancia_m, precisao_m)")
+    .select("id, nsr, tipo, data_hora, fuso, metodo_identificacao, offline, foto_path, funcionario_id, dispositivos(nome), conferencias_foto(status), marcacoes_facial(resultado, similaridade), marcacoes_celular(situacao, distancia_m, precisao_m, confirmacao)")
     .eq("empresa_id", empresaId)
     .gte("data_hora", new Date(`${de}T00:00:00-02:00`).toISOString())
     .lte("data_hora", new Date(`${ate}T23:59:59-05:00`).toISOString())

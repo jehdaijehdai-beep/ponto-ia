@@ -2,6 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { AtivarDigital, type MinhaChave } from "@/components/portal/ativar-digital";
 import { BaterPonto } from "@/components/portal/bater-ponto";
 import { PortalShell, SemAcessoPortal } from "@/components/portal/shell";
 import { Aviso } from "@/components/ui/aviso";
@@ -21,6 +22,7 @@ export default async function PaginaBaterPonto() {
   if (!sessao) redirect("/meu-ponto/entrar");
   const { data } = await sessao.supabase.rpc("portal_batida_contexto");
   const ctx = data as ContextoBatida | null;
+  const { data: chaves } = ctx?.liberada ? await sessao.supabase.rpc("portal_chaves_acesso") : { data: [] };
 
   return (
     <PortalShell empresa={f.empresa} slug={f.slug} aba="hoje">
@@ -32,7 +34,10 @@ export default async function PaginaBaterPonto() {
         <p className="mt-1 text-sm text-muted-foreground">{ctx?.filial ?? f.filial}</p>
       </div>
       {ctx?.liberada ? (
-        <BaterPonto proxima={ctx.proxima} temArea={ctx.tem_area && !ctx.externa} />
+        <>
+          <BaterPonto proxima={ctx.proxima} temArea={ctx.tem_area && !ctx.externa} temDigital={ctx.tem_digital} />
+          <AtivarDigital chaves={(chaves ?? []) as MinhaChave[]} />
+        </>
       ) : (
         <Aviso tipo="info">A batida pelo celular não está liberada para você. Use o tablet da empresa ou fale com o RH.</Aviso>
       )}

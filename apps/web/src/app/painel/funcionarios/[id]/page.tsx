@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AcessoPortal } from "@/components/funcionarios/acesso-portal";
-import { BatidaCelular, type ModoCelular } from "@/components/funcionarios/batida-celular";
+import { BatidaCelular, CelularesComDigital, type CelularComDigital, type ModoCelular } from "@/components/funcionarios/batida-celular";
 import { BiometriaFacial } from "@/components/funcionarios/biometria-facial";
 import { FotoCadastro } from "@/components/funcionarios/foto-cadastro";
 import { BotaoNovoPin, FormEditarFuncionario } from "@/components/funcionarios/forms";
@@ -250,13 +250,14 @@ async function AbaSalario({ supabase, empresaId, funcionarioId, hoje }: { supaba
 }
 
 async function AbaAcesso({ supabase, empresaId, f }: { supabase: Supa; empresaId: string; f: Func }) {
-  const [{ data: whatsappMascarado }, { data: portal }, { data: filial }, { data: regras }] = await Promise.all([
+  const [{ data: whatsappMascarado }, { data: portal }, { data: filial }, { data: regras }, { data: celulares }] = await Promise.all([
     supabase.rpc("whatsapp_funcionario_mascarado", { p_funcionario: f.id }),
     supabase
       .rpc("portal_situacao", { p_funcionario: f.id })
       .maybeSingle<{ tem_conta: boolean; ativo: boolean; ultimo_acesso_em: string | null; convite_expira_em: string | null }>(),
     supabase.from("filiais").select("geo_lat, geo_lng").eq("id", f.filial_id).maybeSingle<{ geo_lat: number | null; geo_lng: number | null }>(),
     supabase.from("regras_empresa").select("batida_celular_modo").eq("empresa_id", empresaId).maybeSingle<{ batida_celular_modo: ModoCelular }>(),
+    supabase.from("chaves_acesso").select("id, aparelho, criado_em, usado_em").eq("funcionario_id", f.id).is("desligada_em", null).order("criado_em").returns<CelularComDigital[]>(),
   ]);
   return (
     <div className="flex flex-col gap-5">
@@ -286,7 +287,7 @@ async function AbaAcesso({ supabase, empresaId, f }: { supabase: Supa; empresaId
             <Smartphone className="size-4 text-primary" aria-hidden="true" /> Batida pelo celular
           </h2>
           <p className="mb-4 text-sm text-muted-foreground">
-            A batida pede senha e selfie e grava onde foi feita, só naquele momento. Quem trabalha na loja confere a área da filial (fora dela a batida vale e fica marcada para conferir); quem trabalha externo só registra o local. O padrão é a regra da empresa, em Filiais.
+            A batida pede a digital do celular (ou senha e selfie) e grava onde foi feita, só naquele momento. Quem trabalha na loja confere a área da filial (fora dela a batida vale e fica marcada para conferir); quem trabalha externo só registra o local. O padrão é a regra da empresa, em Filiais.
           </p>
           <BatidaCelular
             funcionarioId={f.id}
@@ -296,6 +297,11 @@ async function AbaAcesso({ supabase, empresaId, f }: { supabase: Supa; empresaId
             temAcesso={!!portal?.tem_conta && (portal?.ativo ?? true)}
             temArea={filial?.geo_lat != null && filial?.geo_lng != null}
           />
+          {(f.batida_celular || (celulares ?? []).length > 0) && (
+            <div className="mt-4 border-t border-border pt-4">
+              <CelularesComDigital funcionarioId={f.id} celulares={celulares ?? []} />
+            </div>
+          )}
         </section>
       )}
       <section className={caixa} aria-labelledby="titulo-whatsapp">

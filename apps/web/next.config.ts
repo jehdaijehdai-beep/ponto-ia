@@ -8,7 +8,7 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   // Câmera e localização só para o próprio site (quiosque, cadastro do rosto e batida pelo celular). Precisa valer em todas as páginas:
   // o painel navega sem recarregar, e o navegador mantém a regra da primeira página aberta.
-  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self), payment=(), usb=()" },
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self), payment=(), usb=(), publickey-credentials-get=(self), publickey-credentials-create=(self)" },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
 ];
 

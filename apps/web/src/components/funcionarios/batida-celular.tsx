@@ -1,6 +1,7 @@
 "use client";
 
-import { definirBatidaCelular, type EstadoBatidaCelular } from "@/app/painel/funcionarios/portal-actions";
+import { Smartphone } from "lucide-react";
+import { definirBatidaCelular, desligarDigitalFuncionario, type EstadoBatidaCelular } from "@/app/painel/funcionarios/portal-actions";
 import { Aviso } from "@/components/ui/aviso";
 import { Botao } from "@/components/ui/botao";
 import { useAcaoFormulario } from "@/components/ui/use-acao-formulario";
@@ -62,5 +63,48 @@ export function BatidaCelular({
         )}
       </div>
     </form>
+  );
+}
+
+export type CelularComDigital = { id: string; aparelho: string | null; criado_em: string; usado_em: string | null };
+
+const quando = (iso: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(iso));
+
+/** Celulares em que o funcionário ativou a digital; o RH desliga um a um. */
+export function CelularesComDigital({ funcionarioId, celulares }: { funcionarioId: string; celulares: CelularComDigital[] }) {
+  const { estado, onSubmit, pendente } = useAcaoFormulario<EstadoBatidaCelular>(desligarDigitalFuncionario, {});
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-sm font-semibold">Celulares com digital</h3>
+      {estado.erro && <Aviso tipo="erro">{estado.erro}</Aviso>}
+      {estado.sucesso && <Aviso tipo="sucesso">{estado.sucesso}</Aviso>}
+      {celulares.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nenhum. O funcionário pode ativar a digital do próprio celular na tela &ldquo;Bater ponto&rdquo; do Meu ponto.</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
+          {celulares.map((c) => (
+            <li key={c.id} className="flex items-center justify-between gap-3 p-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <Smartphone className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{c.aparelho ?? "Celular"}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Ativado em {quando(c.criado_em)}
+                    {c.usado_em ? ` · último uso ${quando(c.usado_em)}` : ""}
+                  </p>
+                </div>
+              </div>
+              <form onSubmit={onSubmit}>
+                <input type="hidden" name="funcionario" value={funcionarioId} />
+                <input type="hidden" name="chave" value={c.id} />
+                <Botao type="submit" variante="secundario" disabled={pendente}>
+                  Desligar
+                </Botao>
+              </form>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
