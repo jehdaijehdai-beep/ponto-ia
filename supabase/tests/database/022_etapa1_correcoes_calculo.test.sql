@@ -3,6 +3,9 @@ begin;
 -- "Hoje" no fuso da empresa: entre 21h e meia-noite o dia em UTC já é outro.
 set local timezone = 'America/Sao_Paulo';
 select plan(15);
+-- O teste não é sobre feriado: sem feriado nacional nos dias usados, o resultado não depende da data em que roda
+-- (desfeito no rollback do fim).
+delete from public.feriados where empresa_id is null and data between current_date - 45 and current_date + 5;
 
 insert into auth.users (id, email, aud, role) values
   ('b3100000-0000-0000-0000-000000000001', 'dono@e1.local',   'authenticated', 'authenticated'),
