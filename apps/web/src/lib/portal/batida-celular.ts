@@ -44,3 +44,24 @@ async function conferirSenha(email: string, senha: string): Promise<boolean> {
   await cliente.auth.signOut({ scope: "local" }).catch(() => undefined);
   return true;
 }
+
+/**
+ * Região aproximada da internet no momento da batida, informada pela Vercel (cabeçalhos x-vercel-ip-*).
+ * Serve só para comparar com o GPS no relatório de batidas suspeitas. Fora da Vercel vem vazio.
+ */
+export function regiaoDaInternet(h: Headers): { cidade: string | null; latitude: number | null; longitude: number | null } {
+  const numero = (v: string | null, limite: number) => {
+    const n = v === null || v.trim() === "" ? NaN : Number(v);
+    return Number.isFinite(n) && Math.abs(n) <= limite ? n : null;
+  };
+  let cidade: string | null = null;
+  try {
+    const bruto = h.get("x-vercel-ip-city");
+    cidade = bruto ? decodeURIComponent(bruto).replace(/[^\p{L}\p{N} .'-]/gu, "").slice(0, 80) || null : null;
+  } catch {
+    cidade = null;
+  }
+  const latitude = numero(h.get("x-vercel-ip-latitude"), 90);
+  const longitude = numero(h.get("x-vercel-ip-longitude"), 180);
+  return latitude === null || longitude === null ? { cidade, latitude: null, longitude: null } : { cidade, latitude, longitude };
+}

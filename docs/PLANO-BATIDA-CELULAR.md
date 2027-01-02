@@ -1,6 +1,6 @@
 # Plano: batida pelo celular com confirmação por digital
 
-Data: 02/01/2027. Situação: **Fases 1 e 2 prontas** (02/01/2027). Fase 3 a fazer.
+Data: 02/01/2027. Situação: **Fases 1, 2 e 3 prontas** (02/01/2027). Batida offline no celular fica para depois.
 
 ## 1. Resumo em poucas linhas
 
@@ -70,6 +70,8 @@ O tablet só conhece as digitais cadastradas nas configurações dele (cabem uma
 - Relatório de batidas suspeitas (item 5).
 - Aviso push no celular do RH para batida fora da área.
 - Estudar batida offline no celular.
+
+**Feito na Fase 3 (02/01/2027):** migration `20270103000036_batidas_suspeitas.sql`, teste `035_batidas_suspeitas.test.sql`. A batida grava a região aproximada da internet (cabeçalhos `x-vercel-ip-city`, `x-vercel-ip-latitude`, `x-vercel-ip-longitude`). Função `batidas_celular_suspeitas` (security invoker: o contador não vê) aponta: fora da área, sem localização, precisão acima de 150 m, precisão de 1 m ou menos, mesmo ponto exato em dias diferentes (60 dias), deslocamento acima de 250 km/h (mais de 20 km) e internet a mais de 500 km do GPS. Painel: Batidas › "Batidas pelo celular para conferir" (até 3 meses, filtro por filial, link para o mapa). O aviso no celular do RH destaca "FORA DA ÁREA" (com a distância) e "SEM LOCALIZAÇÃO". Batida offline no celular fica para depois.
 
 ## 7. Decisões que precisam de você
 

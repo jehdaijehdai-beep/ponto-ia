@@ -1,9 +1,9 @@
-import { ChevronLeft, ChevronRight, FolderOpen, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, FolderOpen, Search, ShieldAlert, Smartphone } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CelulaBatidas } from "@/components/batidas/celula-batidas";
 import { ORDEM_TIPOS, TIPOS } from "@/components/quiosque/tipos";
-import { exigirPainel } from "@/lib/auth/dal";
+import { exigirPainel, OPERAM } from "@/lib/auth/dal";
 import { buscarBatidas, DIA_REGEX, diaNoFuso, formatarDia, porTipo, somarDias, type Batida } from "@/lib/batidas";
 
 export const metadata: Metadata = { title: "Batidas" };
@@ -23,7 +23,8 @@ export default async function PaginaBatidas({
   const busca = (sp.q ?? "").trim().slice(0, 60);
   const mostrar: Filtro = sp.mostrar === "com" || sp.mostrar === "sem" ? sp.mostrar : "todos";
 
-  const [{ data: filiais }, { data: funcionarios }, batidas] = await Promise.all([
+  const operaPonto = OPERAM.includes(empresa.perfil);
+  const [{ data: filiais }, { data: funcionarios }, batidas, { data: suspeitas }] = await Promise.all([
     supabase.from("filiais").select("id, nome").eq("empresa_id", empresa.empresa_id).eq("ativo", true).order("nome"),
     supabase
       .from("funcionarios")
@@ -31,7 +32,11 @@ export default async function PaginaBatidas({
       .eq("empresa_id", empresa.empresa_id)
       .order("nome"),
     buscarBatidas(supabase, empresa.empresa_id, { de: dia, ate: dia }),
+    operaPonto
+      ? supabase.rpc("batidas_celular_suspeitas", { p_empresa: empresa.empresa_id, p_de: somarDias(hoje, -29), p_ate: hoje })
+      : Promise.resolve({ data: null }),
   ]);
+  const paraConferir = Array.isArray(suspeitas) ? suspeitas.length : 0;
 
   const porFuncionario = new Map<string, Batida[]>();
   for (const b of batidas) porFuncionario.set(b.funcionario_id, [...(porFuncionario.get(b.funcionario_id) ?? []), b]);
@@ -55,6 +60,17 @@ export default async function PaginaBatidas({
 
   return (
     <div className="flex flex-col gap-5">
+      {operaPonto && (paraConferir > 0 || batidas.some((b) => b.metodo_identificacao === "celular")) && (
+        <Link
+          href="/painel/batidas/celular"
+          className={`inline-flex min-h-11 items-center gap-2 self-start rounded-lg border px-4 text-sm font-semibold ${paraConferir > 0 ? "border-orange-700/30 bg-orange-50 text-orange-900 hover:bg-orange-100" : "border-border bg-card hover:bg-muted"}`}
+        >
+          {paraConferir > 0 ? <ShieldAlert className="size-4" aria-hidden="true" /> : <Smartphone className="size-4" aria-hidden="true" />}
+          {paraConferir > 0
+            ? `${paraConferir} ${paraConferir === 1 ? "batida pelo celular" : "batidas pelo celular"} para conferir (30 dias)`
+            : "Batidas pelo celular para conferir"}
+        </Link>
+      )}
       {/* Cabeçalho com navegação de dia */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>

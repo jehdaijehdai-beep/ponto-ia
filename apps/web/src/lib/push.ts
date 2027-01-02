@@ -1,6 +1,7 @@
 import "server-only";
 import * as webpush from "web-push";
 import { TIPOS, type TipoMarcacao } from "@/components/quiosque/tipos";
+import { alertaDoCelular } from "@/lib/celular-conferencia";
 import { publicEnv } from "@/lib/env";
 import { serverEnv } from "@/lib/env.server";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
@@ -61,7 +62,7 @@ export async function notificarBatida(marcacaoId: string) {
     const [{ data: m }, { data: destinos }] = await Promise.all([
       admin
         .from("marcacoes")
-        .select("id, empresa_id, funcionario_id, tipo, data_hora, fuso, metodo_identificacao, funcionarios(nome), filiais(nome)")
+        .select("id, empresa_id, funcionario_id, tipo, data_hora, fuso, metodo_identificacao, funcionarios(nome), filiais(nome), marcacoes_celular(situacao, distancia_m)")
         .eq("id", marcacaoId)
         .single<{
           id: string;
@@ -73,6 +74,7 @@ export async function notificarBatida(marcacaoId: string) {
           metodo_identificacao: string;
           funcionarios: { nome: string } | null;
           filiais: { nome: string } | null;
+          marcacoes_celular: { situacao: string; distancia_m: number | null } | null;
         }>(),
       admin.rpc("destinatarios_batida", { p_marcacao: marcacaoId }),
     ]);
@@ -81,10 +83,11 @@ export async function notificarBatida(marcacaoId: string) {
     const quando = new Date(m.data_hora);
     const dia = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric", timeZone: m.fuso }).format(quando);
     const hora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: m.fuso }).format(quando);
-    const tipo = TIPOS[m.tipo].rotulo.toUpperCase();
+    const alerta = alertaDoCelular(m.marcacoes_celular);
+    const tipo = `${TIPOS[m.tipo].rotulo.toUpperCase()}${alerta ? ` · ${alerta.titulo}` : ""}`;
     const corpo = `${dia.charAt(0).toUpperCase()}${dia.slice(1)} às ${hora} · ${m.filiais?.nome ?? ""}${
       m.metodo_identificacao === "nome_foto" ? " · foto para conferência" : ""
-    }`;
+    }${alerta ? ` · ${alerta.corpo}` : ""}`;
     const url = `/painel/batidas/funcionario/${m.funcionario_id}`;
     const tag = `batida-${m.funcionario_id}`;
 

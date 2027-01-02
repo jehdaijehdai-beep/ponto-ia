@@ -16,7 +16,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { obterSessao } from "@/lib/auth/dal";
 import { detectarTipoImagem } from "@/lib/imagem";
-import { conferirSenhaDaBatida, siteDaChave } from "@/lib/portal/batida-celular";
+import { conferirSenhaDaBatida, regiaoDaInternet, siteDaChave } from "@/lib/portal/batida-celular";
 import { notificarBatida } from "@/lib/push";
 import { obterIp } from "@/lib/seguranca";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
@@ -164,6 +164,7 @@ export async function baterPontoCelular(formData: FormData): Promise<ResultadoBa
   }
 
   const temLocal = d.latitude !== undefined && d.longitude !== undefined;
+  const rede = regiaoDaInternet(await headers());
   const { data, error } = await sessao.supabase.rpc("portal_registrar_batida", {
     p_tipo: d.tipo,
     p_confirmacao: confirmacao,
@@ -174,6 +175,9 @@ export async function baterPontoCelular(formData: FormData): Promise<ResultadoBa
     p_ip: (await obterIp()) || null,
     p_aparelho: (await headers()).get("user-agent")?.slice(0, 300) ?? null,
     p_confirmar: d.confirmar === "sim",
+    p_ip_cidade: rede.cidade,
+    p_ip_latitude: rede.latitude,
+    p_ip_longitude: rede.longitude,
   });
   const r = data as { status?: string; segundos?: number; area?: string; marcacao?: { id: string; hash: string; tipo: string; data_hora: string; fuso: string; nsr: number } } | null;
   if (caminho && (error || r?.status !== "ok")) await admin.storage.from("selfies").remove([caminho]); // não deixa foto sem batida
