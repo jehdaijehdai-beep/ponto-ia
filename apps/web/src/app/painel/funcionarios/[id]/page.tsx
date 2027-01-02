@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AcessoPortal } from "@/components/funcionarios/acesso-portal";
-import { BatidaCelular } from "@/components/funcionarios/batida-celular";
+import { BatidaCelular, type ModoCelular } from "@/components/funcionarios/batida-celular";
 import { BiometriaFacial } from "@/components/funcionarios/biometria-facial";
 import { FotoCadastro } from "@/components/funcionarios/foto-cadastro";
 import { BotaoNovoPin, FormEditarFuncionario } from "@/components/funcionarios/forms";
@@ -49,12 +49,12 @@ export default async function PaginaFuncionario({ params, searchParams }: { para
 
   const { data: f } = await supabase
     .from("funcionarios")
-    .select("id, nome, cpf_mascarado, filial_id, cargo, departamento, data_admissao, ativo, consentimento_imagem_em, foto_cadastro_path, biometria_cadastrada, whatsapp_optin_em, batida_celular, filiais(nome)")
+    .select("id, nome, cpf_mascarado, filial_id, cargo, departamento, data_admissao, ativo, consentimento_imagem_em, foto_cadastro_path, biometria_cadastrada, whatsapp_optin_em, batida_celular, batida_celular_modo, filiais(nome)")
     .eq("id", id)
     .eq("empresa_id", empresa.empresa_id)
     .maybeSingle<{
       id: string; nome: string; cpf_mascarado: string; filial_id: string; cargo: string | null; departamento: string | null; data_admissao: string | null;
-      ativo: boolean; consentimento_imagem_em: string | null; foto_cadastro_path: string | null; biometria_cadastrada: boolean; whatsapp_optin_em: string | null; batida_celular: boolean; filiais: { nome: string } | null;
+      ativo: boolean; consentimento_imagem_em: string | null; foto_cadastro_path: string | null; biometria_cadastrada: boolean; whatsapp_optin_em: string | null; batida_celular: boolean; batida_celular_modo: ModoCelular | null; filiais: { nome: string } | null;
     }>();
   if (!f) notFound();
   const hoje = diaNoFuso(new Date());
@@ -110,7 +110,7 @@ export default async function PaginaFuncionario({ params, searchParams }: { para
         {aba === "dados" && <AbaDados supabase={supabase} empresaId={empresa.empresa_id} f={f} />}
         {aba === "jornada" && <AbaJornada supabase={supabase} empresaId={empresa.empresa_id} funcionarioId={f.id} admissao={f.data_admissao} hoje={hoje} />}
         {aba === "salario" && <AbaSalario supabase={supabase} empresaId={empresa.empresa_id} funcionarioId={f.id} hoje={hoje} />}
-        {aba === "acesso" && <AbaAcesso supabase={supabase} f={f} />}
+        {aba === "acesso" && <AbaAcesso supabase={supabase} empresaId={empresa.empresa_id} f={f} />}
         {aba === "foto" && <AbaFoto supabase={supabase} empresaId={empresa.empresa_id} usuarioId={usuarioId} f={f} />}
         {aba === "pin" && (
           <section className={caixa} aria-labelledby="titulo-pin">
@@ -126,7 +126,7 @@ export default async function PaginaFuncionario({ params, searchParams }: { para
 }
 
 type Supa = Awaited<ReturnType<typeof exigirPerfil>>["supabase"];
-type Func = { id: string; nome: string; cpf_mascarado: string; filial_id: string; cargo: string | null; departamento: string | null; data_admissao: string | null; ativo: boolean; consentimento_imagem_em: string | null; foto_cadastro_path: string | null; biometria_cadastrada: boolean; whatsapp_optin_em: string | null; batida_celular: boolean };
+type Func = { id: string; nome: string; cpf_mascarado: string; filial_id: string; cargo: string | null; departamento: string | null; data_admissao: string | null; ativo: boolean; consentimento_imagem_em: string | null; foto_cadastro_path: string | null; biometria_cadastrada: boolean; whatsapp_optin_em: string | null; batida_celular: boolean; batida_celular_modo: ModoCelular | null };
 
 async function AbaDados({ supabase, empresaId, f }: { supabase: Supa; empresaId: string; f: Func }) {
   const { data: filiais } = await supabase.from("filiais").select("id, nome").eq("empresa_id", empresaId).eq("ativo", true).order("nome");
@@ -247,13 +247,14 @@ async function AbaSalario({ supabase, empresaId, funcionarioId, hoje }: { supaba
   );
 }
 
-async function AbaAcesso({ supabase, f }: { supabase: Supa; f: Func }) {
-  const [{ data: whatsappMascarado }, { data: portal }, { data: filial }] = await Promise.all([
+async function AbaAcesso({ supabase, empresaId, f }: { supabase: Supa; empresaId: string; f: Func }) {
+  const [{ data: whatsappMascarado }, { data: portal }, { data: filial }, { data: regras }] = await Promise.all([
     supabase.rpc("whatsapp_funcionario_mascarado", { p_funcionario: f.id }),
     supabase
       .rpc("portal_situacao", { p_funcionario: f.id })
       .maybeSingle<{ tem_conta: boolean; ativo: boolean; ultimo_acesso_em: string | null; convite_expira_em: string | null }>(),
     supabase.from("filiais").select("geo_lat, geo_lng").eq("id", f.filial_id).maybeSingle<{ geo_lat: number | null; geo_lng: number | null }>(),
+    supabase.from("regras_empresa").select("batida_celular_modo").eq("empresa_id", empresaId).maybeSingle<{ batida_celular_modo: ModoCelular }>(),
   ]);
   return (
     <div className="flex flex-col gap-5">
@@ -283,11 +284,13 @@ async function AbaAcesso({ supabase, f }: { supabase: Supa; f: Func }) {
             <Smartphone className="size-4 text-primary" aria-hidden="true" /> Batida pelo celular
           </h2>
           <p className="mb-4 text-sm text-muted-foreground">
-            Para quem trabalha fora ou em home office. A batida pede senha e selfie e grava onde foi feita, só naquele momento. Fora da área da filial ela vale do mesmo jeito e fica marcada para conferir.
+            A batida pede senha e selfie e grava onde foi feita, só naquele momento. Quem trabalha na loja confere a área da filial (fora dela a batida vale e fica marcada para conferir); quem trabalha externo só registra o local. O padrão é a regra da empresa, em Filiais.
           </p>
           <BatidaCelular
             funcionarioId={f.id}
             liberada={f.batida_celular}
+            modo={f.batida_celular_modo}
+            modoEmpresa={regras?.batida_celular_modo ?? "area"}
             temAcesso={!!portal?.tem_conta && (portal?.ativo ?? true)}
             temArea={filial?.geo_lat != null && filial?.geo_lng != null}
           />

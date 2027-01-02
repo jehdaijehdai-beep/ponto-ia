@@ -21,13 +21,14 @@ export type Batida = {
   marcacoes_celular?: { situacao: SituacaoLocal; distancia_m: number | null; precisao_m: number | null } | null;
 };
 
-export type SituacaoLocal = "dentro" | "fora" | "sem_localizacao" | "sem_area";
+export type SituacaoLocal = "dentro" | "fora" | "sem_localizacao" | "sem_area" | "externo";
 
 export const ROTULO_LOCAL: Record<SituacaoLocal, string> = {
   dentro: "dentro da área",
   fora: "fora da área",
   sem_localizacao: "sem localização",
   sem_area: "filial sem área marcada",
+  externo: "trabalho externo",
 };
 
 export type ResultadoRosto = "confere" | "nao_confere" | "sem_vida" | "sem_rosto" | "sem_cadastro";

@@ -143,3 +143,14 @@ export async function salvarAreaFilial(_anterior: EstadoFilial, formData: FormDa
   revalidatePath(`/painel/filiais/${v.data.filial}`);
   return { sucesso: ponto ? "Área do local de trabalho salva." : "Área removida. As batidas pelo celular ficam sem conferência de local." };
 }
+
+/** Como a batida pelo celular funciona na empresa: confere a área da filial (lojas) ou só registra o local (externo). */
+export async function salvarModoCelular(_anterior: EstadoFilial, formData: FormData): Promise<EstadoFilial> {
+  const { supabase, empresa } = await exigirPerfil(PODE_GERENCIAR);
+  const modo = formData.get("modo");
+  if (modo !== "area" && modo !== "externo") return { erro: "Escolha como a batida pelo celular funciona." };
+  const { error } = await supabase.from("regras_empresa").upsert({ empresa_id: empresa.empresa_id, batida_celular_modo: modo });
+  if (error) return { erro: mensagemDoBanco(error, "Não foi possível salvar.") };
+  revalidatePath("/painel/filiais");
+  return { sucesso: modo === "area" ? "Salvo: a batida pelo celular confere a área da filial." : "Salvo: a batida pelo celular só registra o local (trabalho externo)." };
+}

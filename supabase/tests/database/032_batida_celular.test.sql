@@ -1,6 +1,6 @@
 -- Ponto.IA — Batida pelo celular: só liberada pelo RH, área da filial, nunca bloqueia e isolamento entre empresas.
 begin;
-select plan(23);
+select plan(28);
 
 insert into auth.users (id, email, aud, role) values
   ('c3200000-0000-0000-0000-000000000001', 'rh@cel.local',      'authenticated', 'authenticated'),
@@ -77,10 +77,30 @@ select is((select count(*)::int from public.marcacoes where funcionario_id = 'c3
   2, 'Marcações com o método celular, sem tablet');
 select throws_ok($$ update public.marcacoes_celular set situacao = 'dentro' $$, null, null, 'Local da batida não pode ser alterado');
 
+-- Trabalho externo, escolhido pela empresa: não confere área, só registra o local
+insert into public.regras_empresa (empresa_id, batida_celular_modo) values ('c3210000-0000-0000-0000-000000000001', 'externo')
+  on conflict (empresa_id) do update set batida_celular_modo = 'externo';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"c3200000-0000-0000-0000-000000000010","role":"authenticated","aal":"aal1"}', true);
+select is((public.portal_batida_contexto() ->> 'externa'), 'true', 'Empresa de vendas externas: Meu ponto sabe que é externo');
+insert into t values
+  ('foto_ana3', 'c3210000-0000-0000-0000-000000000001/c3220000-0000-0000-0000-000000000001/2027-01-02/cc3230000-0000-0000-0000-000000000001-' || gen_random_uuid() || '.jpg'),
+  ('foto_ana4', 'c3210000-0000-0000-0000-000000000001/c3220000-0000-0000-0000-000000000001/2027-01-02/cc3230000-0000-0000-0000-000000000001-' || gen_random_uuid() || '.jpg');
+select is((select public.portal_registrar_batida('volta_almoco', (select valor from t where chave = 'foto_ana3'), -22.906847, -43.172897, 10, null, null, true) ->> 'area'),
+  'externo', 'Longe da filial, empresa externa: registra sem marcar fora da área');
+-- Exceção do funcionário: nesta empresa externa, ele confere a área
+select set_config('request.jwt.claims', '{"sub":"c3200000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal2"}', true);
+select throws_ok($$ select public.definir_batida_celular('c3230000-0000-0000-0000-000000000001', true, 'qualquer') $$, 'P0001', null, 'Jeito inválido é recusado');
+select lives_ok($$ select public.definir_batida_celular('c3230000-0000-0000-0000-000000000001', true, 'area') $$, 'RH define exceção: este confere a área');
+select set_config('request.jwt.claims', '{"sub":"c3200000-0000-0000-0000-000000000010","role":"authenticated","aal":"aal1"}', true);
+select is((select public.portal_registrar_batida('saida', (select valor from t where chave = 'foto_ana4'), -22.906847, -43.172897, 10, null, null, true) ->> 'area'),
+  'fora', 'Com a exceção, volta a conferir a área');
+reset role;
+
 -- Painel: RH vê, contador e outra empresa não
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"c3200000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal2"}', true);
-select is((select string_agg(situacao, ',' order by criado_em, situacao) from public.marcacoes_celular), 'dentro,fora', 'RH vê onde foram as batidas');
+select is((select string_agg(situacao, ',' order by criado_em) from public.marcacoes_celular), 'dentro,fora,externo,fora', 'RH vê onde foram as batidas');
 select is((select batida_celular from public.funcionarios where id = 'c3230000-0000-0000-0000-000000000001'), true, 'Painel lê se a batida pelo celular está liberada');
 select set_config('request.jwt.claims', '{"sub":"c3200000-0000-0000-0000-000000000003","role":"authenticated","aal":"aal2"}', true);
 select is((select count(*)::int from public.marcacoes_celular), 0, 'Contador não vê a localização');

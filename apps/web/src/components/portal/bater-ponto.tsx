@@ -194,7 +194,7 @@ export function BaterPonto({ proxima, temArea }: { proxima: TipoMarcacao; temAre
           <p className="text-4xl font-bold tabular-nums">{hora}</p>
           <p className="mt-1 text-sm text-muted-foreground first-letter:uppercase">{dia} · NSR {resultado.nsr}</p>
         </div>
-        {resultado.area !== "dentro" && <Aviso tipo="alerta">{TEXTO_AREA[resultado.area]}</Aviso>}
+        {resultado.area !== "dentro" && resultado.area !== "externo" && <Aviso tipo="alerta">{TEXTO_AREA[resultado.area]}</Aviso>}
         <Link href={`/comprovante/${resultado.hash}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg font-semibold text-primary hover:underline">
           <FileCheck2 className="size-5" aria-hidden="true" /> Ver o comprovante
         </Link>

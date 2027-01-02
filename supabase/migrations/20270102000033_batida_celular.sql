@@ -1,6 +1,9 @@
 -- Ponto.IA — Batida pelo celular, Fase 1 (docs/PLANO-BATIDA-CELULAR.md, aprovada em 02/01/2027).
 --   * O RH libera, por funcionário, a batida pelo Meu ponto (desligada por padrão).
 --   * A área permitida é a da filial (geo_lat, geo_lng, raio_m, que já existiam; raio padrão 200 m).
+--   * Dois jeitos, escolhidos POR EMPRESA (regras_empresa.batida_celular_modo): "no local da filial" (confere a
+--     área; ex.: loja) ou "trabalho externo" (ex.: vendas externas: não confere área, só registra onde a batida
+--     foi feita). O funcionário pode ter uma exceção (funcionarios.batida_celular_modo; null = segue a empresa).
 --   * Portaria 671: o sistema não restringe a marcação. Batida fora da área ou sem localização é ACEITA e fica
 --     marcada para o RH conferir. A localização é gravada só no momento da batida (LGPD: nada de rastreio).
 --   * Confirmação na Fase 1: senha do Meu ponto (conferida pelo servidor) + selfie obrigatória.
@@ -9,9 +12,13 @@
 alter type public.metodo_identificacao add value if not exists 'celular';
 
 alter table public.funcionarios add column batida_celular boolean not null default false;
+alter table public.funcionarios add column batida_celular_modo text check (batida_celular_modo in ('area', 'externo'));
+alter table public.regras_empresa add column batida_celular_modo text not null default 'area' check (batida_celular_modo in ('area', 'externo'));
+comment on column public.regras_empresa.batida_celular_modo is 'Batida pelo celular: area = confere a área da filial (lojas); externo = só registra o local (vendas externas).';
 comment on column public.funcionarios.batida_celular is 'Pode bater o ponto pelo próprio celular (Meu ponto). Liberado pelo RH.';
--- O painel lê a coluna (a tabela tem permissão por coluna); só muda pela função definir_batida_celular.
-grant select (batida_celular) on public.funcionarios to authenticated;
+comment on column public.funcionarios.batida_celular_modo is 'Exceção do funcionário ao jeito da empresa (area/externo). null = segue a regra da empresa.';
+-- O painel lê as colunas (a tabela tem permissão por coluna); só mudam pela função definir_batida_celular.
+grant select (batida_celular, batida_celular_modo) on public.funcionarios to authenticated;
 
 -- -----------------------------------------------------------------------------
 -- Onde a batida pelo celular foi feita (somente inserção; a batida nunca muda)
@@ -20,7 +27,7 @@ create table public.marcacoes_celular (
   marcacao_id  uuid primary key references public.marcacoes(id) on delete restrict,
   empresa_id   uuid not null references public.empresas(id) on delete restrict,
   filial_id    uuid not null,
-  situacao     text not null check (situacao in ('dentro', 'fora', 'sem_localizacao', 'sem_area')),
+  situacao     text not null check (situacao in ('dentro', 'fora', 'sem_localizacao', 'sem_area', 'externo')),
   latitude     numeric(9, 6) check (latitude between -90 and 90),
   longitude    numeric(9, 6) check (longitude between -180 and 180),
   precisao_m   integer check (precisao_m between 0 and 100000),
@@ -58,17 +65,32 @@ revoke all on function private.distancia_m(numeric, numeric, numeric, numeric) f
 -- -----------------------------------------------------------------------------
 -- Painel: liberar ou desligar a batida pelo celular de um funcionário
 -- -----------------------------------------------------------------------------
-create or replace function public.definir_batida_celular(p_funcionario uuid, p_liberada boolean)
+-- Jeito que vale para o funcionário: a exceção dele ou a regra da empresa.
+create or replace function private.modo_batida_celular(p_funcionario uuid)
+returns text language sql stable security definer set search_path = '' as $$
+  select coalesce(f.batida_celular_modo, r.batida_celular_modo, 'area')
+    from public.funcionarios f
+    left join public.regras_empresa r on r.empresa_id = f.empresa_id
+   where f.id = p_funcionario;
+$$;
+revoke all on function private.modo_batida_celular(uuid) from public, anon, authenticated;
+
+create or replace function public.definir_batida_celular(p_funcionario uuid, p_liberada boolean, p_modo text default null)
 returns void language plpgsql volatile security definer set search_path = '' as $$
 begin
   if not private.pode_gerir_funcionario(p_funcionario) then
     raise exception 'Sem permissão.' using errcode = '42501';
   end if;
-  update public.funcionarios set batida_celular = coalesce(p_liberada, false) where id = p_funcionario;
+  if p_modo is not null and p_modo not in ('area', 'externo') then
+    raise exception 'Escolha como a batida pelo celular funciona.' using errcode = 'P0001';
+  end if;
+  update public.funcionarios
+     set batida_celular = coalesce(p_liberada, false), batida_celular_modo = p_modo
+   where id = p_funcionario;
 end;
 $$;
-revoke all on function public.definir_batida_celular(uuid, boolean) from public, anon;
-grant execute on function public.definir_batida_celular(uuid, boolean) to authenticated;
+revoke all on function public.definir_batida_celular(uuid, boolean, text) from public, anon;
+grant execute on function public.definir_batida_celular(uuid, boolean, text) to authenticated;
 
 -- -----------------------------------------------------------------------------
 -- Meu ponto (sessão do próprio funcionário)
@@ -90,6 +112,7 @@ begin
     'filial_id', v_fl.id,
     'nome', private.nome_curto(v_f.nome),
     'liberada', v_f.batida_celular,
+    'externa', private.modo_batida_celular(v_f.id) = 'externo',
     'proxima', private.proxima_marcacao(v_f.id, v_fl.fuso),
     'filial', v_fl.nome,
     'fuso', v_fl.fuso,
@@ -150,6 +173,8 @@ begin
   v_raio := coalesce(v_fl.raio_m, 200);
   if not v_tem_local then
     v_situacao := 'sem_localizacao';
+  elsif private.modo_batida_celular(v_f.id) = 'externo' then
+    v_situacao := 'externo';  -- trabalho externo: só registra o local, sem conferir área
   elsif v_fl.geo_lat is null or v_fl.geo_lng is null then
     v_situacao := 'sem_area';
   else

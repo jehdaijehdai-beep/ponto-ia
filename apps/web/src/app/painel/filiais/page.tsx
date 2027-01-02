@@ -2,6 +2,7 @@ import { Building2, MapPin, Pencil, Tablet, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { FormFilial } from "@/components/filiais/form-filial";
+import { FormModoCelular } from "@/components/filiais/form-modo-celular";
 import { exigirPainel, PODE_GERENCIAR } from "@/lib/auth/dal";
 import { enderecoResumido, rotuloFuso, type Endereco } from "@/lib/filiais";
 
@@ -15,7 +16,7 @@ export default async function PaginaFiliais() {
   const { supabase, empresa } = await exigirPainel();
   const podeGerenciar = PODE_GERENCIAR.includes(empresa.perfil);
 
-  const [{ data: filiais }, { data: funcionarios }, { data: tablets }] = await Promise.all([
+  const [{ data: filiais }, { data: funcionarios }, { data: tablets }, { data: regras }] = await Promise.all([
     supabase
       .from("filiais")
       .select("id, nome, cnpj, fuso, endereco, ativo")
@@ -24,6 +25,7 @@ export default async function PaginaFiliais() {
       .order("nome"),
     supabase.from("funcionarios").select("filial_id").eq("empresa_id", empresa.empresa_id).eq("ativo", true),
     supabase.from("dispositivos").select("filial_id").eq("empresa_id", empresa.empresa_id).eq("ativo", true),
+    supabase.from("regras_empresa").select("batida_celular_modo").eq("empresa_id", empresa.empresa_id).maybeSingle<{ batida_celular_modo: "area" | "externo" }>(),
   ]);
   const contar = (lista: { filial_id: string }[] | null, id: string) => (lista ?? []).filter((x) => x.filial_id === id).length;
 
@@ -80,12 +82,23 @@ export default async function PaginaFiliais() {
       </section>
 
       {podeGerenciar && (
-        <aside aria-labelledby="titulo-nova-filial" className="h-fit rounded-xl border border-border bg-card p-5">
-          <h2 id="titulo-nova-filial" className="mb-4 text-lg font-semibold">
-            Nova filial
-          </h2>
-          <FormFilial />
-        </aside>
+        <div className="flex h-fit flex-col gap-6">
+          <aside aria-labelledby="titulo-nova-filial" className="rounded-xl border border-border bg-card p-5">
+            <h2 id="titulo-nova-filial" className="mb-4 text-lg font-semibold">
+              Nova filial
+            </h2>
+            <FormFilial />
+          </aside>
+          <section aria-labelledby="titulo-modo-celular" className="rounded-xl border border-border bg-card p-5">
+            <h2 id="titulo-modo-celular" className="text-lg font-semibold">
+              Batida pelo celular
+            </h2>
+            <p className="mb-4 text-sm text-muted-foreground">
+              Como funciona nesta empresa. Vale para todos os funcionários liberados; dá para abrir exceção no cadastro de cada um. A área de cada local fica em Editar, na filial.
+            </p>
+            <FormModoCelular modo={regras?.batida_celular_modo ?? "area"} />
+          </section>
+        </div>
       )}
     </div>
   );

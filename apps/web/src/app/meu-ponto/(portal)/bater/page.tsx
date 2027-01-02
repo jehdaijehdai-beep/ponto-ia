@@ -32,7 +32,7 @@ export default async function PaginaBaterPonto() {
         <p className="mt-1 text-sm text-muted-foreground">{ctx?.filial ?? f.filial}</p>
       </div>
       {ctx?.liberada ? (
-        <BaterPonto proxima={ctx.proxima} temArea={ctx.tem_area} />
+        <BaterPonto proxima={ctx.proxima} temArea={ctx.tem_area && !ctx.externa} />
       ) : (
         <Aviso tipo="info">A batida pelo celular não está liberada para você. Use o tablet da empresa ou fale com o RH.</Aviso>
       )}

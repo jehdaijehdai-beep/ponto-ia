@@ -50,10 +50,10 @@ export function CelulaBatidas({ batidas, tipo, nome, dia, ajustes = [] }: Props)
             )}
             {local && (
               <span
-                className={`ml-1 rounded px-1 text-[11px] font-semibold ${local.situacao === "dentro" ? "bg-slate-100 text-slate-700" : "bg-orange-50 text-orange-800"}`}
+                className={`ml-1 rounded px-1 text-[11px] font-semibold ${local.situacao === "dentro" || local.situacao === "externo" ? "bg-slate-100 text-slate-700" : "bg-orange-50 text-orange-800"}`}
                 title={textoLocal ?? undefined}
               >
-                {local.situacao === "dentro" ? "celular" : local.situacao === "fora" ? "celular · fora da área" : "celular · conferir local"}
+                {local.situacao === "dentro" ? "celular" : local.situacao === "externo" ? "celular · externo" : local.situacao === "fora" ? "celular · fora da área" : "celular · conferir local"}
               </span>
             )}
             {b.offline && (

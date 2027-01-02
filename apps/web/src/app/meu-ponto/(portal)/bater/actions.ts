@@ -23,6 +23,8 @@ export type ContextoBatida = {
   filial_id: string;
   nome: string;
   liberada: boolean;
+  /** Trabalho externo: não confere área, só registra o local. */
+  externa: boolean;
   proxima: "entrada" | "saida_almoco" | "volta_almoco" | "saida";
   filial: string;
   fuso: string;
@@ -31,7 +33,7 @@ export type ContextoBatida = {
 };
 
 export type ResultadoBatida =
-  | { status: "ok"; hash: string; tipo: string; dataHora: string; fuso: string; nsr: number; area: "dentro" | "fora" | "sem_localizacao" | "sem_area" }
+  | { status: "ok"; hash: string; tipo: string; dataHora: string; fuso: string; nsr: number; area: "dentro" | "fora" | "sem_localizacao" | "sem_area" | "externo" }
   | { status: "recente"; segundos: number }
   | { status: "erro"; erro: string };
 
